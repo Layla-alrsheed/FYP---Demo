@@ -17,3 +17,8 @@ eth-account==0.13.4
 
 # HTTP client used by the IPFS (Pinata) service
 requests==2.32.3
+
+# Makes Python trust the operating system's certificate store instead of its own bundled
+# list. Needed when antivirus or corporate software inspects HTTPS traffic — see the note
+# in config/settings.py.
+truststore==0.10.1

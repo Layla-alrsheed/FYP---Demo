@@ -110,6 +110,13 @@ cd backend && venv/Scripts/python.exe manage.py test ipfs
 
 `.env` is git-ignored, so the token is never committed.
 
+**If Python reports `CERTIFICATE_VERIFY_FAILED` while curl and your browser work fine**, it
+means antivirus or corporate software is inspecting HTTPS traffic. Python does not read the
+operating system's certificate store by default. The project installs `truststore` and
+enables it at the top of `config/settings.py` to fix this; make sure dependencies are
+installed. Note this does **not** disable certificate checking — it only tells Python where
+the machine keeps its trusted authorities.
+
 > **Note for the report:** documents are uploaded unencrypted. A CID is not secret — anyone
 > who learns one can fetch the document from a public gateway. This is a deliberate scope
 > decision for the prototype and is listed as a known limitation.

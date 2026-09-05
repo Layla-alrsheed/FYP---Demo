@@ -13,6 +13,8 @@ import hashlib
 import io
 import json
 import unittest
+import unittest.mock
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -21,7 +23,12 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from ipfs import services
-from ipfs.exceptions import DocumentTooLarge, IPFSNotConfigured, IPFSUploadFailed
+from ipfs.exceptions import (
+    DocumentTooLarge,
+    IPFSNotConfigured,
+    IPFSRetrievalFailed,
+    IPFSUploadFailed,
+)
 
 User = get_user_model()
 
@@ -256,6 +263,57 @@ class ConfigurationTests(TestCase):
 
         with self.assertRaises(DocumentTooLarge):
             services.upload_file(oversized, name="huge.pdf")
+
+
+class RetrievalRetryTests(TestCase):
+    """Retrieval must survive a gateway that has not caught up yet.
+
+    Content pinned moments ago is not instantly available everywhere. During the FYP demo a
+    verifier may check a credential issued seconds earlier, and a transient 404 would look
+    exactly like tampering — the most misleading failure this system could produce.
+
+    These tests use mocks rather than real network calls, so they run anywhere and stay fast.
+    """
+
+    @override_settings(PINATA_GATEWAY="https://gateway.example.test")
+    @patch("ipfs.services.time.sleep")          # do not actually wait during tests
+    @patch("ipfs.services.requests.get")
+    def test_a_transient_404_is_retried_and_then_succeeds(self, mock_get, mock_sleep):
+        """PROVES THE FIX: a gateway that catches up on the second try still works."""
+        not_yet = unittest.mock.Mock(ok=False, status_code=404)
+        arrived = unittest.mock.Mock(ok=True, status_code=200, content=DOCUMENT)
+        mock_get.side_effect = [not_yet, arrived]
+
+        self.assertEqual(services.get_file("QmTestCid"), DOCUMENT)
+        self.assertEqual(mock_get.call_count, 2)
+
+    @override_settings(PINATA_GATEWAY="https://gateway.example.test")
+    @patch("ipfs.services.time.sleep")
+    @patch("ipfs.services.requests.get")
+    def test_a_document_that_is_really_missing_eventually_fails(self, mock_get, mock_sleep):
+        """Proves retrying is bounded — a genuinely absent document does not hang forever."""
+        mock_get.return_value = unittest.mock.Mock(ok=False, status_code=404)
+
+        with self.assertRaises(IPFSRetrievalFailed):
+            services.get_file("QmMissingCid")
+
+        self.assertEqual(mock_get.call_count, services.RETRY_ATTEMPTS)
+
+    @override_settings(PINATA_GATEWAY="https://gateway.example.test")
+    @patch("ipfs.services.time.sleep")
+    @patch("ipfs.services.requests.get")
+    def test_an_authentication_error_is_not_retried(self, mock_get, mock_sleep):
+        """Proves we only retry what retrying could fix.
+
+        A bad token will still be a bad token in two seconds, so retrying would just waste
+        the user's time and hammer the gateway.
+        """
+        mock_get.return_value = unittest.mock.Mock(ok=False, status_code=401)
+
+        with self.assertRaises(IPFSRetrievalFailed):
+            services.get_file("QmTestCid")
+
+        self.assertEqual(mock_get.call_count, 1)
 
 
 class StatusEndpointTests(TestCase):

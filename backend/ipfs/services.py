@@ -48,6 +48,7 @@ import hashlib
 import hmac
 import json
 import logging
+import time
 
 import requests
 from django.conf import settings
@@ -78,6 +79,11 @@ MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 # forever. The pair is (connect timeout, read timeout).
 UPLOAD_TIMEOUT = (10, 60)
 DOWNLOAD_TIMEOUT = (10, 30)
+
+# Freshly pinned content can take a moment to become available on a gateway, so retrieval
+# retries a few times before giving up. See get_file() for why this matters.
+RETRY_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = 1
 
 
 # ---------------------------------------------------------------------------------------
@@ -298,7 +304,7 @@ def upload_json(data, name="credential.json"):
 # Retrieval
 # ---------------------------------------------------------------------------------------
 
-def get_file(cid):
+def get_file(cid, retries=RETRY_ATTEMPTS):
     """Fetch a document back from IPFS by its CID. Returns bytes.
 
     This is step 4 of verification: retrieve the content so we can re-hash it and compare
@@ -306,32 +312,57 @@ def get_file(cid):
 
     Fetching goes through a GATEWAY — an ordinary HTTPS server that speaks IPFS on our
     behalf, so Django does not have to run an IPFS node itself.
+
+    WHY DOES THIS RETRY?
+        Content that was pinned moments ago is not instantly available on every gateway. The
+        gateway may not have fetched it from the network yet and answers 404 in the meantime.
+
+        That matters here specifically: during the FYP demonstration a verifier may check a
+        credential that was issued seconds earlier. Without a retry the verification would
+        fail — and it would look exactly like tampering, which is the most misleading failure
+        this system could produce. (This actually showed up as an intermittent test failure.)
+
+        Only 404 and server errors are retried, with a short pause that grows each time. A
+        401 is not retried, because a bad token will still be a bad token in two seconds.
     """
     if not cid:
         raise IPFSRetrievalFailed(detail="no CID supplied")
 
     url = f"{settings.PINATA_GATEWAY.rstrip('/')}/ipfs/{cid}"
+    last_detail = None
 
-    try:
-        response = requests.get(url, timeout=DOWNLOAD_TIMEOUT)
-    except requests.RequestException as error:
-        logger.error("IPFS retrieval failed for %s: %s", cid, error)
-        raise IPFSRetrievalFailed(
-            message="Could not reach the document storage service. Please try again.",
-            detail=str(error),
-        ) from error
+    for attempt in range(retries):
+        if attempt:
+            # 1s, then 2s, then 4s — long enough to let a gateway catch up, short enough
+            # that a genuinely missing document fails quickly.
+            time.sleep(RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1)))
 
-    if response.status_code == 404:
-        raise IPFSRetrievalFailed(
-            message="The document could not be found in storage.",
-            detail=f"{url} returned 404 — the content may no longer be pinned",
+        try:
+            response = requests.get(url, timeout=DOWNLOAD_TIMEOUT)
+        except requests.RequestException as error:
+            last_detail = str(error)
+            logger.warning("IPFS retrieval attempt %d failed for %s: %s", attempt + 1, cid, error)
+            continue
+
+        if response.ok:
+            return response.content
+
+        last_detail = f"HTTP {response.status_code} from {url}"
+
+        # A permanent answer — retrying cannot change it, so stop now.
+        if response.status_code not in (404, 429, 500, 502, 503, 504):
+            break
+
+        logger.warning(
+            "IPFS gateway returned %s for %s (attempt %d of %d)",
+            response.status_code, cid, attempt + 1, retries,
         )
 
-    if not response.ok:
-        logger.error("Gateway returned %s for %s", response.status_code, cid)
-        raise IPFSRetrievalFailed(detail=f"HTTP {response.status_code} from {url}")
-
-    return response.content
+    logger.error("IPFS retrieval gave up for %s: %s", cid, last_detail)
+    raise IPFSRetrievalFailed(
+        message="The document could not be retrieved from storage. Please try again.",
+        detail=last_detail,
+    )
 
 
 def verify_document(cid, expected_hash):

@@ -17,6 +17,43 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+# ---------------------------------------------------------------------------
+# HTTPS certificate trust
+# ---------------------------------------------------------------------------
+#
+# WHY IS THIS HERE, AND WHY IS IT THE FIRST THING WE DO?
+#     Python does not use the operating system's list of trusted certificate authorities.
+#     It ships its own list (the `certifi` bundle), which contains the public CAs and
+#     nothing else.
+#
+#     That becomes a problem on a machine running antivirus with HTTPS scanning — AVG,
+#     Kaspersky, ESET and corporate proxies all do this. They sit between the application
+#     and the internet, decrypt the traffic to inspect it, and re-encrypt it with their OWN
+#     certificate. Windows trusts that certificate because the antivirus installed its root
+#     CA into the system store. Python does not, because it never looks there.
+#
+#     The result is confusing: curl works, the browser works, `npm install` works — and
+#     Python alone fails with "CERTIFICATE_VERIFY_FAILED: unable to get local issuer
+#     certificate". This happened on the development machine and cost a full test run to
+#     diagnose.
+#
+#     `truststore` makes Python read the operating system's certificate store, exactly as
+#     curl and browsers do. Certificates are still fully verified — we are NOT disabling
+#     verification, which would be a genuine security hole and would let anyone impersonate
+#     Pinata. We are only teaching Python where the machine keeps its trusted authorities.
+#
+#     It must run before anything opens an HTTPS connection, which is why it sits at the top
+#     of the settings file — the first module Django imports.
+try:
+    import truststore
+
+    truststore.inject_into_ssl()
+except ImportError:
+    # Not installed: fall back to Python's bundled certificates. Fine on a machine without
+    # HTTPS inspection; on one with it, Pinata calls will fail with a certificate error and
+    # `pip install truststore` is the fix.
+    pass
+
 # BASE_DIR is the "backend/" folder. Everything else is built relative to it, so the project
 # works no matter which directory you run it from.
 BASE_DIR = Path(__file__).resolve().parent.parent
