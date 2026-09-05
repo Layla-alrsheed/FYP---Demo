@@ -8,7 +8,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 1 | Backend foundation | [x] |
 | 2 | React foundation | [x] |
 | 3 | MetaMask authentication | [x] |
-| 4 | Smart contract | [ ] |
+| 4 | Smart contract | [x] |
 | 5 | Django ↔ blockchain integration | [ ] |
 | 6 | IPFS integration | [ ] |
 | 7 | Identity registration (Flow A) | [ ] |
@@ -212,5 +212,61 @@ the real pages are navigated.
    the user signs in again. Wiring up the refresh endpoint is deferred; it is not required
    by any FYP workflow.
 
-**Next step.** Phase 4 — the `IdentityManagement.sol` smart contract. Requires Ganache to be
-installed and running.
+**Next step.** Phase 4 — the `IdentityManagement.sol` smart contract.
+
+---
+
+## Phase 4 — Smart contract `[x]`
+
+**Objective.** Implement, test and deploy `IdentityManagement.sol` with the seven functions
+and four events the FYP guide requires.
+
+**Toolchain change (student decision, 2026-09-06).** Hardhat was rejected: **Ganache only**.
+The toolchain is therefore Python — the official `solc` binary compiles, and `web3.py`
+deploys and tests against a live Ganache chain. This removes an entire JavaScript toolchain
+from the project and reuses the exact web3.py code Phase 5 needs. `CLAUDE.md` decision 2 was
+updated to record this.
+
+**Implementation completed.**
+- `blockchain/contracts/IdentityManagement.sol` — 15 functions (the 7 required plus getters)
+  and 7 events (the 4 required plus issuer/credential-revocation events).
+- `blockchain/compile.py` — invokes `solc --standard-json`, and writes the ABI to
+  `backend/blockchain/abi/` and `frontend/src/contracts/` so those copies cannot drift.
+- `blockchain/deploy.py` — compiles, deploys, verifies `owner()` reads back correctly,
+  writes `CONTRACT_ADDRESS` into `backend/.env`, and records the deployment.
+- `blockchain/tests/test_identity_management.py` — 40 tests.
+- `docs/SMART_CONTRACT.md`.
+
+**Tests.** **40 passed, 0 failed** (15.3s), against a live Ganache chain — real transactions,
+not simulations. Each test deploys a fresh contract, so none can affect another. The seven
+scenarios the guide requires are all covered, including **unauthorized issuer rejected** and
+**access expiry** (tested by advancing Ganache's clock with `evm_increaseTime`, with a paired
+test proving access is still valid *just before* expiry — otherwise the expiry test could
+pass simply because access never worked). `FullWorkflowTest` runs the entire demonstration
+sequence in one test: register → authorize → issue → grant → verify → revoke → denied.
+
+**Gate.** Deployed to Ganache at `0x0a2C0aD00B3befec6b9661648A1c95B10fbCCfB4`
+(chain 1337, gas 1,255,400). `GET /api/health/` now returns `"contract_configured": true`.
+
+**Two real problems hit and solved.**
+1. **`solc-bin.ethereum.org` is unreachable from this environment**, so `py-solc-x` could not
+   download the compiler. Fixed by fetching the official binary from GitHub releases instead
+   (the repo has moved to `argotorg/solidity`, and the Windows asset is named
+   `solc-windows.exe`). This also removed the `py-solc-x` dependency — `compile.py` now calls
+   `solc` directly and downloads it on first use.
+2. **All 40 tests failed with `VM Exception: invalid opcode`.** solc 0.8.24 targets the
+   Shanghai EVM by default, which uses the `PUSH0` instruction; Ganache's older EVM does not
+   recognise it, so the bytecode could not even be deployed. Fixed by pinning
+   `evmVersion: "london"` in the compiler settings. Documented in `SMART_CONTRACT.md`, since
+   it is a trap anyone reusing this project would hit.
+
+**Known issues.**
+1. **Ganache's Quickstart creates a new chain on every start, wiping deployed contracts.**
+   Re-run `deploy.py` and restart Django when that happens. This must go in the demo runbook.
+2. No issuer is authorized on the current deployment yet — `deploy.py --issuer 0x...` does it,
+   and Phase 8 will need it.
+3. The contract is not upgradeable; fixing a bug means redeploying and losing the old data.
+   Deliberately out of scope.
+
+**Next step.** Phase 5 — the Django blockchain service, so Django can read contract state
+using the ABI this phase produced.

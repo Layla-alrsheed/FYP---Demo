@@ -12,15 +12,25 @@ staticfiles/
 *.env
 !.env.example
 
+# Credential notes kept locally (e.g. the Django admin login).
+# Never commit these; anyone with the repo would get the account.
+Admin.txt
+admin.txt
+credentials.txt
+*secrets*
+
 # Node
 node_modules/
 dist/
 .vite/
 
-# Hardhat
-blockchain/artifacts/
-blockchain/cache/
-blockchain/typechain-types/
+# Blockchain
+# The solc compiler binary is ~9 MB and is downloaded automatically by compile.py.
+blockchain/bin/
+# Intermediate build output. Regenerate with: python blockchain/compile.py
+# (The ABI copies under backend/blockchain/abi/ and frontend/src/contracts/ ARE committed,
+#  because Django and React need them at runtime.)
+blockchain/build/
 
 # Editors / OS
 .vscode/

@@ -56,11 +56,42 @@ npm run dev
 
 Opens at http://localhost:5173.
 
-### 3. Fill in `backend/.env`
+### 3. Blockchain
 
-Copy `.env.example` and set `PINATA_JWT` (from the Pinata dashboard) and
-`BLOCKCHAIN_RPC_URL` (Ganache shows its RPC URL on startup — the GUI uses port 7545, the
-CLI uses 8545). `CONTRACT_ADDRESS` is filled in by the deploy script in Phase 4.
+Open the **Ganache** app and click **QUICKSTART**. It runs on `http://127.0.0.1:7545`
+(chain id 1337). To launch it from a terminal:
+
+```bash
+powershell -c "Start-Process 'shell:AppsFolder\GanacheUI_rb4352f0jd4m2!GanacheUI'"
+```
+
+Then compile, test and deploy the contract:
+
+```bash
+backend/venv/Scripts/python.exe blockchain/compile.py
+```
+
+```bash
+backend/venv/Scripts/python.exe blockchain/tests/test_identity_management.py
+```
+
+```bash
+backend/venv/Scripts/python.exe blockchain/deploy.py
+```
+
+`deploy.py` writes `CONTRACT_ADDRESS` into `backend/.env` for you. Restart Django afterwards
+so it picks up the new address.
+
+> **Ganache's Quickstart creates a fresh chain every time it starts**, which wipes every
+> deployed contract. If the app suddenly cannot find the contract, re-run `deploy.py`.
+
+There is no Hardhat or Truffle in this project — `solc` is called directly from Python, and
+`compile.py` downloads the compiler on first use.
+
+### 4. Fill in `backend/.env`
+
+Copy `.env.example` and set `PINATA_JWT` (from the Pinata dashboard). `BLOCKCHAIN_RPC_URL`
+already defaults to Ganache's port 7545, and `CONTRACT_ADDRESS` is written by `deploy.py`.
 
 ---
 
@@ -88,6 +119,12 @@ cd backend && venv/Scripts/python.exe manage.py test
 cd frontend && npm run build
 ```
 
+Smart contract tests need Ganache running:
+
+```bash
+backend/venv/Scripts/python.exe blockchain/tests/test_identity_management.py
+```
+
 ---
 
 ## Project structure
@@ -95,7 +132,7 @@ cd frontend && npm run build
 ```
 backend/     Django + DRF API, SQLite, blockchain and IPFS services
 frontend/    React + Vite, plain CSS with design tokens
-blockchain/  Hardhat project and IdentityManagement.sol   (from Phase 4)
+blockchain/  IdentityManagement.sol, plus compile/deploy/test scripts (Python + solc)
 docs/        Architecture, API, contract and testing documentation
              docs/source/ holds the three original FYP documents
 ```

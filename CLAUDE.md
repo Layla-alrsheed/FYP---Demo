@@ -42,9 +42,17 @@ looks wrong, explain the problem and wait.
 1. **IPFS = Pinata (hosted).** API key/JWT lives in `backend/.env`. Wrap all Pinata calls in
    one `ipfs` service so the provider can be swapped in a single file. Needs internet during
    the demo — say so in the demo runbook.
-2. **Blockchain = Ganache** on `http://127.0.0.1:7545`. Hardhat is used only as the toolchain
-   (compile, run Solidity tests, run the deploy script); Solidity unit tests run on Hardhat's
-   own in-process network, and the deployed contract the app talks to lives on Ganache.
+2. **Blockchain = Ganache only** (Ganache UI 2.7.1, AppX package, RPC on
+   `http://127.0.0.1:7545`). **Do not install Hardhat, Truffle, or any JavaScript
+   blockchain toolchain** — the student explicitly rejected them on 2026-09-06.
+
+   The toolchain is therefore Python: `solcx` compiles the Solidity, and `web3.py` deploys
+   and tests it against a running Ganache chain. This keeps one language for all backend and
+   contract work, and reuses the exact web3.py code Phase 5 needs anyway.
+
+   Contract tests live in `blockchain/tests/` and require Ganache to be running. Launch the
+   GUI with:
+   `Start-Process "shell:AppsFolder\GanacheUI_rb4352f0jd4m2!GanacheUI"` then click QUICKSTART.
 3. **MetaMask signs every state-changing transaction** (register, issue, grant, revoke) from
    React via ethers.js. Django **reads** the chain with web3.py and stores metadata. Django
    never holds a user private key. Exception: the one-time `addIssuer()` setup may use the
