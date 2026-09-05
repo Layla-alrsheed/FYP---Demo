@@ -1,6 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/layout/Layout'
-import { LoadingState } from './components/ui/States'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
 import Login from './pages/Login'
@@ -51,11 +50,10 @@ import Activity from './pages/Activity'
  *   the security.
  */
 function RequireAuth({ children, role }) {
-  const { user, loading } = useAuth()
+  const { user } = useAuth()
 
-  // Wait for localStorage to be read before deciding, or we would briefly redirect a
-  // signed-in user to the login page on every refresh.
-  if (loading) return <LoadingState message="Loading..." />
+  // No loading check is needed: AuthProvider reads the saved session synchronously before
+  // the first render, so `user` is already correct the first time this runs.
 
   // `replace` swaps the history entry instead of adding one, so pressing Back does not
   // bounce the user straight back into the page they were just redirected away from.
@@ -80,8 +78,7 @@ function homeFor(role) {
 
 /** Sends "/" to the right dashboard for whoever is signed in. */
 function RootRedirect() {
-  const { user, loading } = useAuth()
-  if (loading) return <LoadingState message="Loading..." />
+  const { user } = useAuth()
   return <Navigate to={user ? homeFor(user.role) : '/login'} replace />
 }
 

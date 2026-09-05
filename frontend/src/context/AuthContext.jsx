@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 
 /**
  * AuthContext — who is currently signed in.
@@ -25,36 +25,43 @@ const AuthContext = createContext(null)
 // the user out. localStorage is per-origin and is never sent to the server automatically.
 const STORAGE_KEY = 'identity_auth'
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
-  const [token, setToken] = useState(null)
-  // `loading` covers the brief moment at startup while we read localStorage. Without it the
-  // app would flash the login page for anyone who is already signed in.
-  const [loading, setLoading] = useState(true)
+/**
+ * Reads a previously saved session out of localStorage.
+ *
+ * WHY IS THIS A PLAIN FUNCTION RATHER THAN AN EFFECT?
+ *   Reading localStorage is instant and synchronous, so we can do it while the very first
+ *   render is being prepared. Doing it in a useEffect instead would mean the app renders
+ *   once as "signed out", then immediately re-renders as "signed in" — which makes the
+ *   login page flash on every refresh for a user who is already signed in.
+ */
+function readSavedSession() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) return { user: null, token: null }
 
-  // Runs once when the app starts (the empty [] means "no dependencies, run once").
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        setUser(parsed.user)
-        setToken(parsed.token)
-      }
-    } catch {
-      // Corrupt or unreadable storage should never break the app — start signed out.
-      localStorage.removeItem(STORAGE_KEY)
-    }
-    setLoading(false)
-  }, [])
+    const parsed = JSON.parse(saved)
+    return { user: parsed.user ?? null, token: parsed.token ?? null }
+  } catch {
+    // Corrupt or unreadable storage should never break the app — clear it and start
+    // signed out rather than crashing on the first render.
+    localStorage.removeItem(STORAGE_KEY)
+    return { user: null, token: null }
+  }
+}
+
+export function AuthProvider({ children }) {
+  // Passing a FUNCTION to useState (rather than a value) makes React call it only once, on
+  // the first render. Writing useState(readSavedSession()) would re-read localStorage on
+  // every single render and throw the result away.
+  const [session, setSession] = useState(readSavedSession)
+  const { user, token } = session
 
   /**
    * Records a signed-in session. Called by the login flow once Django has verified the
    * wallet signature and returned a JWT (Phase 3).
    */
   function signIn(nextUser, nextToken) {
-    setUser(nextUser)
-    setToken(nextToken)
+    setSession({ user: nextUser, token: nextToken })
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: nextUser, token: nextToken }))
   }
 
@@ -63,12 +70,11 @@ export function AuthProvider({ children }) {
    * MetaMask itself, because a website has no authority over the user's wallet.
    */
   function disconnect() {
-    setUser(null)
-    setToken(null)
+    setSession({ user: null, token: null })
     localStorage.removeItem(STORAGE_KEY)
   }
 
-  const value = { user, token, loading, signIn, disconnect }
+  const value = { user, token, signIn, disconnect }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
