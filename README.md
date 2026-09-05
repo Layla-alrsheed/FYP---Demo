@@ -104,8 +104,23 @@ approval" screen. To give it a role:
 2. Go to **Users**
 3. Set the wallet's **Role** to Holder, Issuer or Verifier and save
 
-An Issuer additionally needs `addIssuer()` called on the smart contract before it can issue
-credentials — the database role alone is not enough, by design.
+An Issuer additionally needs authorizing **on the smart contract**:
+
+```bash
+cd backend && venv/Scripts/python.exe manage.py authorize_issuer 0xTheIssuerWallet
+```
+
+```bash
+cd backend && venv/Scripts/python.exe manage.py authorize_issuer --list
+```
+
+**Both halves are required, by design.** The Django role decides what the interface offers
+them; the contract decides whether their transaction actually succeeds. Setting only the role
+gives an issuer whose transactions revert; authorizing only on-chain gives a wallet the
+contract trusts but the UI provides no way to use. The contract must never depend on our
+database for a security decision, which is exactly why they are separate.
+
+`--list` shows both columns side by side and flags any mismatch.
 
 ---
 

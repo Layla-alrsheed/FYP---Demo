@@ -185,6 +185,44 @@ signature and Django rejects it.
 
 ---
 
+## Blockchain (Phase 5)
+
+### `GET /api/blockchain/status/`
+
+**Purpose.** Report the state of the blockchain connection. Used by the UI's small
+"Blockchain Information" panel and for diagnosing setup problems.
+
+**Auth required.** Yes.
+**Role required.** None.
+
+**Response `200`**
+
+```json
+{
+  "connected": true,
+  "rpc_url": "http://127.0.0.1:7545",
+  "chain_id": 1337,
+  "block_number": 262,
+  "contract_address": "0x0a2C0aD00B3befec6b9661648A1c95B10fbCCfB4",
+  "contract_deployed": true,
+  "error": null
+}
+```
+
+**Errors**
+
+| Status | Cause |
+| --- | --- |
+| `401` | No token |
+
+**Why does this return `200` even when the blockchain is unreachable?** Because the request
+itself succeeded — we asked a question and got an answer, and the answer happens to be "not
+connected". A `500` would make the frontend show a generic failure, when what the user needs
+to be told is "Ganache is not running". In that case `connected` is `false` and `error`
+carries a readable sentence.
+
+---
+
 ## Endpoints added in later phases
 
 | Endpoint | Phase |

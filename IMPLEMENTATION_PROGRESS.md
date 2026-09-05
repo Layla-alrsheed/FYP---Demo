@@ -9,7 +9,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 2 | React foundation | [x] |
 | 3 | MetaMask authentication | [x] |
 | 4 | Smart contract | [x] |
-| 5 | Django ↔ blockchain integration | [ ] |
+| 5 | Django ↔ blockchain integration | [x] |
 | 6 | IPFS integration | [ ] |
 | 7 | Identity registration (Flow A) | [ ] |
 | 8 | Credential issuance (Flow B) | [ ] |
@@ -268,5 +268,72 @@ sequence in one test: register → authorize → issue → grant → verify → 
 3. The contract is not upgradeable; fixing a bug means redeploying and losing the old data.
    Deliberately out of scope.
 
-**Next step.** Phase 5 — the Django blockchain service, so Django can read contract state
-using the ABI this phase produced.
+**Next step.** Phase 5 — the Django blockchain service.
+
+---
+
+## Phase 5 — Django ↔ blockchain integration `[x]`
+
+**Objective.** One service module through which Django reads the contract, so no `web3.py`
+call is ever scattered through a view.
+
+**Implementation completed.**
+- `backend/blockchain/services.py` — the only file in Django that touches web3.py.
+  Connection caching (a dead connection is never cached, so Ganache can come back),
+  identity/issuer/credential/access reads, transaction-receipt verification, and a status
+  summary that reports failures as data instead of raising.
+- `backend/blockchain/exceptions.py` — `BlockchainUnavailable`, `ContractNotConfigured`,
+  `TransactionNotFound`, `TransactionFailed`. Each carries a `message` safe to show a user
+  and a `detail` for the log, so web3.py's developer-facing errors never reach the UI.
+- `backend/blockchain/views.py` + `urls.py` — `GET /api/blockchain/status/`.
+- `backend/blockchain/management/commands/authorize_issuer.py` — authorizes, removes and
+  lists issuers on-chain, using Ganache's unlocked owner account so **no private key is
+  stored anywhere**.
+
+**Two design points worth defending.**
+1. *The hex/bytes32 conversion lives in one place.* Django stores a SHA-256 as a
+   64-character hex string; the contract stores 32 raw bytes. Getting this wrong would make
+   a valid document fail verification — the worst kind of bug, because it looks like
+   tampering. `to_bytes32`/`from_bytes32` own the conversion and round-trip tests prove it.
+2. *`get_contract()` checks that code actually exists at the address.* Ganache's Quickstart
+   wipes deployed contracts, leaving `.env` pointing at an empty address. Without this check
+   every call would fail incomprehensibly; with it, the message names the cause and the fix.
+
+**Tests.** **63 passed, 0 failed** backend (up from 33), of which 30 are new. Conversion and
+misconfiguration tests run anywhere; the live contract tests deploy their own contract on
+Ganache and are *skipped, not failed*, when Ganache is not running — with a skip message
+saying what to do.
+
+Notable proofs: Django connects and loads the deployed contract (which also proves the ABI
+written by `compile.py` matches the deployed bytecode); reads a registered identity and gets
+back the same hex string it stores; reads issuer authorization *from the chain* rather than
+from the database; verifies a transaction receipt instead of trusting the browser's claim;
+and — importantly — **a revocation made on-chain immediately changes what Django sees**,
+proving the service reads live state rather than a cached snapshot. A cached result there
+would let a revoked verifier keep verifying.
+
+**Gate.** Verified live against a running server:
+`GET /api/blockchain/status/` returns 401 anonymously and 200 authenticated with
+`connected: true`, `chain_id: 1337`, `contract_deployed: true`.
+`manage.py authorize_issuer --list` reads owner and issuer state from the chain;
+`manage.py authorize_issuer 0x8baE…75a7` sent a real transaction (block 262) authorizing
+**Ganache account 1** as the issuer, and correctly warned that the wallet has no Django
+account yet.
+
+**Bug found and fixed.** `get_credential` caught only `ContractLogicError`, but Ganache
+reports a revert as a raw JSON-RPC error, which web3.py surfaces as `Web3RPCError`. Reading a
+non-existent credential therefore crashed instead of returning `None`. Now both are caught —
+and only when the revert reason actually says "does not exist", so a genuine fault such as a
+dropped connection is still raised rather than silently disguised as "not found".
+
+**Known issues.**
+1. Ganache account 1 (`0x8baE8613674ca4F05dE892363F9C8D4C8d6175a7`) is authorized on-chain
+   but has no Django account yet. Once that wallet signs in, its role must be set to ISSUER
+   in `/admin/`. Both halves are required by design: the role controls what the UI offers,
+   the contract controls what actually succeeds.
+2. No caching of contract reads. Correct for security-critical checks like `has_access`, but
+   list views in later phases may read the chain more than necessary. Acceptable at
+   prototype scale.
+
+**Next step.** Phase 6 — the IPFS service (`upload_file`, `get_file`, `calculate_sha256`)
+using Pinata. Requires `PINATA_JWT` in `backend/.env`.
