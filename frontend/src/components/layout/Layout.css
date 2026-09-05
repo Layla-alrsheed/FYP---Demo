@@ -1,0 +1,216 @@
+/*
+  THE APPLICATION SHELL
+
+  Desktop:
+    ┌──────────────────────────────────────┐
+    │ topbar                        wallet │
+    ├──────────┬───────────────────────────┤
+    │ sidebar  │  content                  │
+    └──────────┴───────────────────────────┘
+
+  Mobile (<768px): the sidebar slides in over the content instead of taking a column.
+  The brief is explicit that mobile must NOT just be a squeezed desktop layout.
+*/
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* ---- Top bar -------------------------------------------------------------  */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--topbar-height);
+  padding: 0 var(--space-4);
+  background: var(--color-primary);
+  color: #fff;
+  /* Stays visible while the page scrolls, so the wallet state is always in view. */
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.topbar__brand {
+  font-size: var(--text-base);
+  font-weight: 600;
+  /* The top bar has a fixed height, so the brand must never wrap onto a second line —
+     it would push the wallet state out of the bar. On a narrow screen it truncates with
+     an ellipsis instead. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.topbar__menu-button {
+  display: none;             /* desktop: no menu button, the sidebar is already there */
+  font-size: 18px;
+  line-height: 1;
+  color: #fff;
+  background: none;
+  border: none;
+  padding: var(--space-2);
+  cursor: pointer;
+}
+
+.topbar__wallet {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;         /* pushes the whole group to the right edge */
+}
+
+.topbar__role {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px var(--space-2);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: var(--radius-sm);
+}
+
+.topbar__address {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.topbar__disconnect {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  color: #fff;
+  background: none;
+  border: none;
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* ---- Body ----------------------------------------------------------------  */
+.layout__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- Sidebar -------------------------------------------------------------  */
+.sidebar {
+  width: var(--sidebar-width);
+  flex-shrink: 0;            /* never let the nav get squeezed by wide content */
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  padding: var(--space-4) 0;
+}
+
+.sidebar__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sidebar__link {
+  display: block;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+  /* A transparent border that becomes coloured when active, so the text never shifts
+     sideways by 2px when you navigate. */
+  border-left: 2px solid transparent;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.sidebar__link:hover {
+  background: var(--color-background);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* The current page: a coloured bar, a tinted background AND darker, bolder text —
+   three cues, so it is not identified by colour alone. */
+.sidebar__link--active {
+  color: var(--color-primary);
+  font-weight: 600;
+  background: var(--color-primary-light);
+  border-left-color: var(--color-primary);
+}
+
+/* ---- Content -------------------------------------------------------------  */
+.layout__content {
+  flex: 1;
+  min-width: 0;              /* lets a wide table shrink instead of stretching the page */
+  padding: var(--space-5);
+}
+
+.layout__content-inner {
+  max-width: var(--content-max-width);
+  /* Capping the width keeps lines readable on a very wide monitor. */
+}
+
+.layout__scrim {
+  display: none;
+}
+
+/* ---- Tablet --------------------------------------------------------------  */
+@media (max-width: 1024px) {
+  .layout__content {
+    padding: var(--space-4);
+  }
+}
+
+/* ---- Mobile --------------------------------------------------------------  */
+@media (max-width: 767px) {
+  .topbar__menu-button {
+    display: block;
+  }
+
+  /* The role chip is the first thing to go — the address matters more. */
+  .topbar__role {
+    display: none;
+  }
+
+  /* At this width there is not room for the full product name alongside the wallet
+     address, and the address is what the user actually needs to check. */
+  .topbar__brand {
+    font-size: var(--text-sm);
+  }
+
+  .topbar__wallet {
+    gap: var(--space-2);
+  }
+
+  /* The sidebar leaves the layout flow and slides in from the left over the content. */
+  .sidebar {
+    position: fixed;
+    top: var(--topbar-height);
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    transform: translateX(-100%);
+    transition: transform var(--transition);
+    box-shadow: var(--shadow-md);
+  }
+
+  .sidebar--open {
+    transform: translateX(0);
+  }
+
+  .layout__scrim {
+    display: block;
+    position: fixed;
+    inset: var(--topbar-height) 0 0 0;
+    background: rgba(26, 29, 33, 0.35);
+    z-index: 25;
+  }
+
+  /* Bigger tap targets in the menu. */
+  .sidebar__link {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .layout__content {
+    padding: var(--space-4) var(--space-3);
+  }
+}

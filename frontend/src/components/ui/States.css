@@ -1,0 +1,64 @@
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  /* Enough padding to feel deliberate, not so much that the page looks unfinished —
+     the UI brief warns against excessive whitespace. */
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.state__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.state__message {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  max-width: 42ch;   /* keeps a line short enough to read comfortably */
+}
+
+.state__action {
+  margin-top: var(--space-2);
+}
+
+.state__spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-border-strong);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: state-spin 0.7s linear infinite;
+}
+
+@keyframes state-spin {
+  to { transform: rotate(360deg); }
+}
+
+.state--error {
+  background: var(--color-error-bg);
+  border: 1px solid #f0c8c5;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.state--error .state__message {
+  color: var(--color-error);
+}
+
+.state__retry {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-error);
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}

@@ -1,0 +1,66 @@
+.field {
+  margin-bottom: var(--space-4);
+}
+
+.field__control {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  min-height: 36px;
+
+  font-family: inherit;
+  font-size: var(--text-base);
+  color: var(--color-text);
+
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition);
+}
+
+.field__control:focus {
+  border-color: var(--color-primary);
+  /* The outline comes from the global :focus-visible rule; this just reinforces it. */
+}
+
+.field__control::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* An invalid field gets a red border AND a written message below it — never colour alone. */
+.field__control--error {
+  border-color: var(--color-error);
+}
+
+.field__hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.field__error {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-error);
+}
+
+.field__file {
+  display: block;
+  width: 100%;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-background);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+/* Wallet addresses and hashes are typed and read as monospace, so they line up
+   and ambiguous characters stay distinguishable. */
+.field__control.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 767px) {
+  .field__control { min-height: 44px; }
+}

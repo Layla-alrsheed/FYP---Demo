@@ -1,0 +1,58 @@
+.modal__overlay {
+  position: fixed;
+  inset: 0;                       /* shorthand for top/right/bottom/left: 0 */
+  background: rgba(26, 29, 33, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  z-index: 100;
+}
+
+.modal {
+  width: 100%;
+  max-width: 440px;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  /* A very short fade-and-lift. The UI brief allows a simple modal transition and nothing
+     more elaborate. */
+  animation: modal-in 120ms ease-out;
+}
+
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.modal__header {
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.modal__title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.modal__body {
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+}
+
+.modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+@media (max-width: 480px) {
+  /* On a small screen the buttons stack and go full width, so they stay easy to hit. */
+  .modal__footer {
+    flex-direction: column-reverse;
+  }
+  .modal__footer .btn {
+    width: 100%;
+  }
+}

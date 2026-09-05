@@ -1,0 +1,29 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+db.sqlite3
+media/
+staticfiles/
+
+# Secrets — never commit
+.env
+*.env
+!.env.example
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Hardhat
+blockchain/artifacts/
+blockchain/cache/
+blockchain/typechain-types/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

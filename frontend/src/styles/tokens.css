@@ -1,0 +1,104 @@
+/*
+  DESIGN TOKENS
+  =============
+
+  WHAT IS A "TOKEN"?
+    A named value for one design decision — a color, a spacing step, a font size. Instead of
+    writing `color: #1e3a5f` in twenty files, we write it ONCE here as `--color-primary` and
+    every component refers to that name. Change the name's value and the whole application
+    changes with it.
+
+  WHY DO IT THIS WAY INSTEAD OF USING A CSS FRAMEWORK?
+    Decision: plain CSS with tokens.
+    Why: the FYP requires students to be able to open any file and explain every rule. This
+         file IS the design system, and it is about 100 readable lines.
+    Alternative: Tailwind, or a component library like MUI.
+    Why not: Tailwind fills the markup with utility classes and pushes the design toward the
+         generic look the UI brief explicitly forbids; MUI imposes its own visual identity
+         and adds a large dependency we would then have to justify.
+
+  THE COLOR RULE (from the UI brief):
+    ONE primary color. Semantic colors ONLY for meaning:
+      green  = verified / success
+      red    = revoked / error
+      orange = pending / warning
+      gray   = secondary information
+    No gradients. No neon. No decorative color.
+*/
+
+:root {
+  /* ---- Brand ------------------------------------------------------------
+     A single deep navy. It reads as institutional and trustworthy, which is
+     what an identity system should feel like. */
+  --color-primary: #1e3a5f;
+  --color-primary-hover: #16304f;
+  --color-primary-light: #eaf0f6;   /* tinted background for selected rows */
+
+  /* ---- Semantic ---------------------------------------------------------
+     These are the ONLY other colors in the application, and each one means
+     something specific. Never use them decoratively. */
+  --color-success: #1a7f4b;
+  --color-success-bg: #e7f4ed;
+  --color-error: #b3261e;
+  --color-error-bg: #fbeae9;
+  --color-warning: #a35c00;
+  --color-warning-bg: #fdf1e1;
+
+  /* ---- Neutrals ---------------------------------------------------------
+     Text, borders and backgrounds. Ordered from darkest to lightest. */
+  --color-text: #1a1d21;            /* body text */
+  --color-text-secondary: #5c6570;  /* labels, captions, metadata */
+  --color-text-muted: #8a929c;      /* placeholder, disabled */
+  --color-border: #dfe3e8;
+  --color-border-strong: #c4cad1;
+  --color-surface: #ffffff;         /* cards, panels, table rows */
+  --color-background: #f6f7f9;      /* the page behind the cards */
+
+  /* ---- Spacing ----------------------------------------------------------
+     A 4px scale. Using steps instead of arbitrary numbers is what makes the
+     spacing look consistent across pages. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* ---- Typography -------------------------------------------------------
+     The system font stack: no web font to download, so the first paint is
+     instant and the app looks native on every OS. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  /* A monospace font for hashes and addresses. Monospace matters here: it makes
+     characters line up so two hashes can be compared by eye, and it stops
+     0/O and 1/l from looking alike. */
+  --font-mono: "SF Mono", "Cascadia Mono", "Consolas", "Courier New", monospace;
+
+  --text-xs: 12px;      /* labels, table headers */
+  --text-sm: 13px;      /* secondary text */
+  --text-base: 14px;    /* body — the default */
+  --text-lg: 16px;      /* section titles */
+  --text-xl: 20px;      /* page titles */
+  --text-2xl: 26px;     /* the verification result, and nothing else */
+
+  --leading-normal: 1.5;
+  --leading-tight: 1.25;
+
+  /* ---- Borders and shadows ---------------------------------------------
+     Small radii and one very soft shadow. Large rounded corners and heavy
+     shadows are what make an interface look like a generic template. */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --shadow-sm: 0 1px 2px rgba(26, 29, 33, 0.06);
+  --shadow-md: 0 2px 8px rgba(26, 29, 33, 0.10);
+
+  /* ---- Layout -----------------------------------------------------------  */
+  --sidebar-width: 208px;
+  --topbar-height: 56px;
+  --content-max-width: 1080px;
+
+  /* ---- Motion -----------------------------------------------------------
+     One duration, used everywhere. The brief asks for minimal animation. */
+  --transition: 120ms ease;
+}

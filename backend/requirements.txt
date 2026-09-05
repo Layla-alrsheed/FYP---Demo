@@ -1,0 +1,19 @@
+# Web framework and REST API
+Django==5.1.4
+djangorestframework==3.15.2
+
+# JWT authentication (Phase 3) — issues the token after the wallet signature is verified
+djangorestframework-simplejwt==5.3.1
+
+# Lets the React dev server on :5173 call Django on :8000
+django-cors-headers==4.6.0
+
+# Reads backend/.env into Django settings
+python-dotenv==1.0.1
+
+# Blockchain: web3 talks to Ganache; eth-account recovers the signer of a signature
+web3==7.6.0
+eth-account==0.13.4
+
+# HTTP client used by the IPFS (Pinata) service
+requests==2.32.3
