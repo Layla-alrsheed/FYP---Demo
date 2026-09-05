@@ -88,10 +88,34 @@ so it picks up the new address.
 There is no Hardhat or Truffle in this project — `solc` is called directly from Python, and
 `compile.py` downloads the compiler on first use.
 
-### 4. Fill in `backend/.env`
+### 4. Document storage (Pinata / IPFS)
 
-Copy `.env.example` and set `PINATA_JWT` (from the Pinata dashboard). `BLOCKCHAIN_RPC_URL`
-already defaults to Ganache's port 7545, and `CONTRACT_ADDRESS` is written by `deploy.py`.
+Identity documents are stored on IPFS, not on the blockchain — only their SHA-256 hash and
+CID go on-chain.
+
+1. Create a free account at [pinata.cloud](https://pinata.cloud).
+2. Go to **API Keys → New Key**, enable **Admin** (or at minimum `pinFileToIPFS`), and copy
+   the **JWT** it shows you. The JWT is only displayed once.
+3. Put it in `backend/.env`:
+
+```
+PINATA_JWT=eyJhbGciOi...your-token-here
+```
+
+Verify it works — the five live storage tests only run once the token is present:
+
+```bash
+cd backend && venv/Scripts/python.exe manage.py test ipfs
+```
+
+`.env` is git-ignored, so the token is never committed.
+
+> **Note for the report:** documents are uploaded unencrypted. A CID is not secret — anyone
+> who learns one can fetch the document from a public gateway. This is a deliberate scope
+> decision for the prototype and is listed as a known limitation.
+
+`BLOCKCHAIN_RPC_URL` already defaults to Ganache's port 7545, and `CONTRACT_ADDRESS` is
+written automatically by `deploy.py`.
 
 ---
 

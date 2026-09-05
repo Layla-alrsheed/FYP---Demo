@@ -28,6 +28,7 @@ urlpatterns = [
     # now as empty routers so the structure is visible from the start.
     path("api/auth/", include("accounts.urls")),              # Phase 3
     path("api/blockchain/", include("blockchain.urls")),      # Phase 5
+    path("api/ipfs/", include("ipfs.urls")),                  # Phase 6
     path("api/identities/", include("identities.urls")),      # Phase 7
     path("api/credentials/", include("credentials.urls")),    # Phase 8, 9
     path("api/verification/", include("verification.urls")),  # Phase 10, 12

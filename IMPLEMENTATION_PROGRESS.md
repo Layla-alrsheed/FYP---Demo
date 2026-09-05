@@ -10,7 +10,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 3 | MetaMask authentication | [x] |
 | 4 | Smart contract | [x] |
 | 5 | Django ↔ blockchain integration | [x] |
-| 6 | IPFS integration | [ ] |
+| 6 | IPFS integration | [~] code complete, gate blocked on `PINATA_JWT` |
 | 7 | Identity registration (Flow A) | [ ] |
 | 8 | Credential issuance (Flow B) | [ ] |
 | 9 | Grant access (Flow C) | [ ] |
@@ -335,5 +335,69 @@ dropped connection is still raised rather than silently disguised as "not found"
    list views in later phases may read the chain more than necessary. Acceptable at
    prototype scale.
 
-**Next step.** Phase 6 — the IPFS service (`upload_file`, `get_file`, `calculate_sha256`)
-using Pinata. Requires `PINATA_JWT` in `backend/.env`.
+**Next step.** Phase 6 — the IPFS service.
+
+---
+
+## Phase 6 — IPFS integration `[~]`
+
+**Status: code complete and unit-tested. The gate is NOT met**, because it requires a real
+Pinata upload and `PINATA_JWT` is still empty in `backend/.env`. Marked `[~]` rather than
+`[x]` deliberately — the guide says never to claim a phase complete without evidence, and
+the evidence for this gate does not exist yet.
+
+**Objective.** `calculate_sha256()`, `upload_file()`, `get_file()`, and the
+`verify_document()` helper that Phase 10 will build on.
+
+**Implementation completed.**
+- `backend/ipfs/services.py` — hashing, upload (`pinFileToIPFS`), retrieval via gateway,
+  `upload_json()` for credentials, `verify_document()`, and a status check.
+- `backend/ipfs/exceptions.py` — `IPFSNotConfigured`, `IPFSUploadFailed`,
+  `IPFSRetrievalFailed`, `DocumentTooLarge`, each with a user-safe message and a log detail.
+- `backend/ipfs/views.py` + `urls.py` — `GET /api/ipfs/status/`, mirroring the blockchain
+  status endpoint so both external dependencies report themselves the same way.
+
+**Four design points worth defending.**
+1. *The hash is computed before, and independently of, IPFS.* That is what makes it a check
+   **on** the storage rather than a claim **by** it.
+2. *We store both a SHA-256 and a CID even though a CID is also content-derived.* A CID is
+   produced by IPFS using whichever algorithm and chunking the provider chose; the SHA-256
+   is ours, recomputable anywhere. The blockchain anchors the SHA-256, so verification never
+   has to trust IPFS's own accounting.
+3. *Hashing rewinds the file pointer.* Reading a file moves its cursor to the end; without
+   the rewind the subsequent upload would silently store an **empty** file, with no error
+   raised, and the problem would only surface at verification looking exactly like tampering.
+   A test asserts the file is still readable afterwards, and a second guard rejects
+   zero-length uploads.
+4. *Credential JSON is serialised canonically* (`sort_keys=True`, fixed separators). The
+   issuer signs the hash of these bytes, so the same credential assembled in a different
+   dict order must produce identical bytes — otherwise a genuine credential would fail
+   verification.
+
+**Tests.** **89 backend tests pass, 5 skipped** (up from 63). The 26 new tests: hashing
+determinism; the avalanche effect (changing `44012345` to `44012346` leaves fewer than 20 of
+64 hex characters matching, proving the change propagates through the whole digest); our
+output matching `hashlib` exactly, so an examiner can reproduce it with any SHA-256 tool;
+chunked reading giving the same digest as hashing all at once; the file-pointer rewind;
+case- and `0x`-insensitive hash comparison, so a valid document is never falsely accused;
+empty hashes never matching each other; canonical JSON ordering; and size/empty rejection
+before any network call.
+
+The 5 skipped tests are the live Pinata ones — **skipped, not failed**, since a missing API
+token is not a defect in our code.
+
+**What is still needed to close the gate.** Add `PINATA_JWT=...` to `backend/.env`, then
+`manage.py test ipfs` runs all 24 and the 5 live tests become the gate evidence: upload a
+document, retrieve it by CID, confirm the bytes and the recomputed hash are identical, and
+confirm `verify_document()` rejects a mismatched hash.
+
+**Known issues.**
+1. **Documents are uploaded unencrypted** (decision 8). A CID is not secret: anyone who
+   learns one can fetch the document from any public gateway. This must appear as a
+   limitation in the final report.
+2. IPFS does not guarantee availability — content survives only while a node pins it.
+   Pinata is what provides that guarantee here, so the demo depends on Pinata being up and
+   on an internet connection.
+
+**Next step.** Close the Phase 6 gate once `PINATA_JWT` is set, then Phase 7 — identity
+registration (Flow A), the first end-to-end workflow.

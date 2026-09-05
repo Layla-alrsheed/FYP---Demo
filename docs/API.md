@@ -223,6 +223,39 @@ carries a readable sentence.
 
 ---
 
+## Storage (Phase 6)
+
+### `GET /api/ipfs/status/`
+
+**Purpose.** Report whether document storage is configured and reachable.
+
+**Auth required.** Yes.
+**Role required.** None.
+
+**Response `200`**
+
+```json
+{
+  "configured": true,
+  "connected": true,
+  "gateway": "https://gateway.pinata.cloud",
+  "error": null
+}
+```
+
+**Errors**
+
+| Status | Cause |
+| --- | --- |
+| `401` | No token |
+
+Returns `200` even when storage is unreachable, for the same reason as the blockchain status
+endpoint: an outage is the information this endpoint exists to deliver. This one makes a real
+request to Pinata, so it is slower than a database call — use it on setup and diagnostic
+screens, not on every page load.
+
+---
+
 ## Endpoints added in later phases
 
 | Endpoint | Phase |
