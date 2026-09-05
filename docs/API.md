@@ -1,0 +1,196 @@
+# API Reference
+
+Base URL: `http://127.0.0.1:8000/api`
+
+Every endpoint speaks JSON. Endpoints marked **Auth: required** expect the header:
+
+```
+Authorization: Bearer <access token>
+```
+
+---
+
+## Authentication (Phase 3)
+
+Login is a two-step challenge–response. There is no password anywhere in this system: you
+prove you own a wallet by signing a one-time random number with the private key MetaMask
+holds.
+
+```
+GET  /api/auth/nonce/    →  Django invents a nonce and returns the message to sign
+        ↓                    (MetaMask signs that exact text)
+POST /api/auth/login/    →  Django recovers the signer's address and compares it
+        ↓
+     a JWT is returned; the nonce is marked used and can never work again
+```
+
+---
+
+### `GET /api/auth/nonce/`
+
+**Purpose.** Ask for a one-time challenge for a wallet to sign.
+
+**Query parameters**
+
+| Name | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `wallet_address` | string | yes | `0x` followed by 40 hex characters |
+
+**Auth required.** No — this must work before anyone is signed in.
+**Role required.** None.
+
+**Backend processing**
+
+1. `NonceRequestSerializer` checks the address is well-formed and lowercases it.
+2. `services.create_nonce()` generates 128 bits of randomness with `secrets.token_hex(16)`
+   — a cryptographically secure generator, not `random`, because a predictable nonce could
+   be signed in advance.
+3. An `AuthNonce` row is saved with `used=False`.
+4. The full message to sign is built server-side and returned.
+
+**Response `200`**
+
+```json
+{
+  "nonce": "f27ad6f32ff1616e2a6ae69db0f9a1a6",
+  "message": "Sign in to the Digital Identity System.\n\nWallet: 0x56c8...\nNonce: f27ad6...\n\nSigning this message proves you own this wallet. It is not a transaction and costs no gas."
+}
+```
+
+The frontend must pass `message` to MetaMask **unchanged**. A signature is only valid for
+the exact bytes that were signed, so altering even one character breaks verification.
+
+**Errors**
+
+| Status | Cause |
+| --- | --- |
+| `400` | The wallet address is missing or malformed |
+
+**Is it safe that anyone can call this?** Yes. A nonce contains no secret. Holding one gets
+you nothing, because you still cannot sign it without the wallet's private key.
+
+---
+
+### `POST /api/auth/login/`
+
+**Purpose.** Verify the signature and issue a JWT.
+
+**Request body**
+
+```json
+{
+  "wallet_address": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+  "signature": "0x..."
+}
+```
+
+**Auth required.** No.
+**Role required.** None.
+
+**Backend processing** — `services.verify_signature()` runs four checks in order, and each
+one closes a specific hole:
+
+1. **Find an unused nonce for this wallet.** If there is none, the attempt is refused. This
+   is the replay protection: a captured signature sent a second time lands here, because its
+   nonce was consumed the first time.
+2. **Reject it if older than 5 minutes.** Limits how long a leaked challenge is useful.
+3. **Recover the signer and compare.** `encode_defunct()` applies the standard
+   `"\x19Ethereum Signed Message:\n"` prefix — the same prefix MetaMask applies — and
+   `Account.recover_message()` returns the only address that could have produced that
+   signature. If it differs from the claimed address, the login is refused.
+4. **Mark the nonce used**, only after every check has passed.
+
+The account is created on first sign-in with the role `UNASSIGNED`.
+
+**Response `200`**
+
+```json
+{
+  "access": "eyJhbGciOiJIUzI1NiIs...",
+  "refresh": "eyJhbGciOiJIUzI1NiIs...",
+  "user": {
+    "id": 2,
+    "wallet_address": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    "short_address": "0x7099...79c8",
+    "role": "UNASSIGNED",
+    "display_name": ""
+  }
+}
+```
+
+**Errors**
+
+| Status | Cause |
+| --- | --- |
+| `400` | The wallet address or signature is missing or malformed |
+| `401` | Verification failed |
+
+**Every `401` returns the identical message**, whatever the real cause — a forged signature,
+an expired nonce, a reused nonce, the wrong wallet. Distinguishing them would tell an
+attacker which part of their attempt was wrong and help them refine the next one. The
+specific reason is written to the server log instead.
+
+---
+
+### `GET /api/auth/me/`
+
+**Purpose.** Return the signed-in user.
+
+**Auth required.** Yes.
+**Role required.** None.
+
+**Backend processing.** SimpleJWT reads the `Authorization` header, verifies the token's
+signature and expiry, and loads the matching account into `request.user`. If any of that
+fails the view never runs — `IsAuthenticated` returns `401` first.
+
+**Response `200`**
+
+```json
+{
+  "id": 2,
+  "wallet_address": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+  "short_address": "0x7099...79c8",
+  "role": "HOLDER",
+  "display_name": ""
+}
+```
+
+**Errors**
+
+| Status | Cause |
+| --- | --- |
+| `401` | The token is missing, expired, or has been tampered with |
+
+**Why does the frontend call this on startup when it already saved the user at login?**
+Because the saved copy goes stale. Roles are assigned by an administrator, so a user who
+signed in as `UNASSIGNED` and was then approved would otherwise stay stuck on the "pending
+approval" screen until their token expired. This call also validates the saved token: a
+`401` here signs the user out cleanly instead of letting every later request fail.
+
+---
+
+## Notes on the JWT
+
+`UserSerializer` lists its fields explicitly, so `password`, `is_staff`, `is_superuser` and
+the permission tables can never reach the browser by accident.
+
+The token itself is **signed, not encrypted** — anyone can read its contents, which is why
+it deliberately carries nothing secret: only a user id and an expiry. Editing it breaks the
+signature and Django rejects it.
+
+| Token | Lifetime | Purpose |
+| --- | --- | --- |
+| `access` | 1 hour | Sent on every request |
+| `refresh` | 1 day | Used to obtain a new access token |
+
+---
+
+## Endpoints added in later phases
+
+| Endpoint | Phase |
+| --- | --- |
+| `GET/POST /api/identities/` | 7 |
+| `GET/POST /api/credentials/` | 8 |
+| `GET/POST /api/credentials/access/` | 9 |
+| `POST /api/verification/verify/` | 10 |
+| `GET /api/verification/activity/` | 12 |

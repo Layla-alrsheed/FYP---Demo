@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/layout/Layout'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { homeFor } from './lib/routes'
 
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
@@ -59,27 +60,34 @@ function RequireAuth({ children, role }) {
   // bounce the user straight back into the page they were just redirected away from.
   if (!user) return <Navigate to="/login" replace />
 
-  // A wallet that has authenticated but has no role yet (the admin has not assigned one).
-  if (user.role === 'UNASSIGNED') return <PendingRole />
-
-  // Signed in, but as the wrong role for this URL — send them to their own dashboard.
+  // Signed in, but at the wrong URL for this role — send them where they belong. An
+  // UNASSIGNED user is covered by homeFor() too, which routes them to /pending.
   if (role && user.role !== role) return <Navigate to={homeFor(user.role)} replace />
 
   return children
 }
 
-/** The landing page for each role. */
-function homeFor(role) {
-  if (role === 'HOLDER') return '/holder'
-  if (role === 'ISSUER') return '/issuer'
-  if (role === 'VERIFIER') return '/verifier'
-  return '/login'
-}
-
-/** Sends "/" to the right dashboard for whoever is signed in. */
+/** Sends "/" to the right place for whoever is signed in. */
 function RootRedirect() {
   const { user } = useAuth()
   return <Navigate to={user ? homeFor(user.role) : '/login'} replace />
+}
+
+/**
+ * The "waiting for a role" screen.
+ *
+ * It needs its own route rather than being rendered inline by RequireAuth, so that the URL
+ * honestly reflects what is on screen and the user can reload the page without being
+ * bounced somewhere else.
+ */
+function PendingRoute() {
+  const { user } = useAuth()
+
+  if (!user) return <Navigate to="/login" replace />
+  // Already approved — no reason to sit on this screen.
+  if (user.role !== 'UNASSIGNED') return <Navigate to={homeFor(user.role)} replace />
+
+  return <PendingRole />
 }
 
 export default function App() {
@@ -90,6 +98,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/pending" element={<PendingRoute />} />
 
           {/* ---- Holder ---- */}
           <Route

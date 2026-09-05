@@ -40,19 +40,28 @@
   color: var(--color-text-secondary);
 }
 
-/* TEMPORARY — removed together with the preview panel in Phase 3.
-   Deliberately plain and slightly set apart, so nobody mistakes it for a real feature. */
-.login__preview {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px dashed var(--color-border-strong);
-  text-align: left;
+/* Shown when MetaMask is not installed at all. */
+.login__missing {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
 }
 
-.login__preview-label {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-3);
+.login__missing a {
+  display: inline-block;
+  margin-top: var(--space-2);
+  font-weight: 500;
+}
+
+/* Login failures: a wallet the user cancelled, a signature that did not verify. */
+.login__error {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border: 1px solid #f0c8c5;
+  border-radius: var(--radius-md);
+  text-align: left;
 }
 
 .login__security {

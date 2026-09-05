@@ -7,7 +7,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 0 | Repository audit and plan | [x] |
 | 1 | Backend foundation | [x] |
 | 2 | React foundation | [x] |
-| 3 | MetaMask authentication | [ ] |
+| 3 | MetaMask authentication | [x] |
 | 4 | Smart contract | [ ] |
 | 5 | Django ↔ blockchain integration | [ ] |
 | 6 | IPFS integration | [ ] |
@@ -131,3 +131,86 @@ its font size on mobile. Re-measured at 56px afterwards.
    marked and **must be deleted in Phase 3**.
 
 **Next step.** Phase 3 — MetaMask authentication.
+
+---
+
+## Phase 3 — MetaMask authentication `[x]`
+
+**Objective.** Let a user sign in by proving they control a wallet, with no password
+anywhere, and issue a JWT for subsequent requests.
+
+**Implementation completed.**
+
+*Backend*
+- `accounts/services.py` — the security logic. `create_nonce()` generates 128 bits from
+  `secrets.token_hex` (cryptographically secure, unlike `random`); `verify_signature()`
+  finds an unused nonce, rejects it if older than 5 minutes, recovers the signer with
+  `eth_account.Account.recover_message()`, compares it to the claimed address, and only then
+  marks the nonce used.
+- `accounts/serializers.py` — validates the address shape and normalises the signature.
+  `UserSerializer` lists its fields explicitly, so password and permission fields can never
+  leak.
+- `accounts/views.py` — `GET /api/auth/nonce/`, `POST /api/auth/login/`, `GET /api/auth/me/`.
+- Every rejection returns the **same** message; the specific cause goes to the server log
+  only, so a failed attempt reveals nothing about which check failed.
+
+*Frontend*
+- `lib/wallet.js` — all MetaMask interaction: `connectWallet()`, `signMessage()`,
+  `onAccountChanged()`, plus translation of MetaMask's developer-facing errors (code 4001 is
+  the user pressing Reject, which is a choice, not a failure).
+- `pages/Login.jsx` — the real flow, with four distinct step messages rather than one
+  spinner, because "waiting for MetaMask" and "verifying with the server" mean different
+  things to the user. The **temporary preview panel from Phase 2 has been deleted.**
+- `context/AuthContext.jsx` — stores the JWT pair, re-reads `/auth/me/` on startup so an
+  admin's role change is picked up, and signs the user out if they switch accounts in
+  MetaMask.
+- `lib/routes.js` — one shared `homeFor(role)`, created in response to the bug below.
+
+**Tests.** `manage.py test` → **33 passed, 0 failed** (0.324s), up from 15.
+
+The 18 new tests use `eth_account` to create real wallets and produce real signatures — the
+same cryptography MetaMask uses, not mocks. The four scenarios the guide requires:
+
+| Scenario | Test | Proves |
+| --- | --- | --- |
+| Valid signature succeeds | `test_a_valid_signature_logs_the_user_in` | Ownership can be proven without transmitting anything secret |
+| Invalid signature fails | `test_a_forged_signature_is_rejected` | Random bytes cannot pass as a signature |
+| Reused nonce fails | `test_the_same_signature_cannot_be_used_twice` | **Replay protection** — a genuine captured signature fails the second time |
+| Wrong wallet fails | `test_signing_with_a_different_wallet_is_rejected` | You cannot log in *as* somebody else |
+
+Also covered: a signature over different text is rejected; an expired nonce is rejected;
+login without a nonce fails; the failure messages are indistinguishable; a tampered JWT is
+rejected; `/me/` requires a token and reflects an admin's role change; and the user response
+never contains password or permission fields.
+
+**Live verification.** Beyond the unit tests, the flow was driven end-to-end twice:
+1. Against the running server from Python — nonce → sign → login → `/me/` → replay refused
+   (401) → wrong wallet refused (401) → `/me/` without a token refused (401).
+2. **In a real browser**, with a mock MetaMask provider delegating to a local signer, so the
+   actual React code path ran. Result: the step messages appear, login succeeds, an
+   `UNASSIGNED` user lands on `/pending`, Disconnect clears the session and returns to
+   `/login`, assigning HOLDER in the database moves the user to `/holder` on reload, and a
+   HOLDER visiting `/issuer` is redirected to `/holder`. No console errors.
+
+**Bug found and fixed during browser testing.** `App.jsx` and `Login.jsx` each had their own
+copy of `homeFor(role)` and they disagreed about `UNASSIGNED`: one returned `/login`, the
+other `/`. The result was that a newly authenticated user — which is *every* first-time
+user, since all new wallets start unassigned — was bounced back to the login page in a loop
+and never saw the "pending approval" screen. Fixed by extracting one shared `homeFor()` into
+`lib/routes.js`, giving the pending screen its own `/pending` route so the URL matches what
+is on screen, and redirecting away from `/login` when someone is already signed in. The unit
+tests did not catch this because it is a routing bug, not an API bug — it only appears when
+the real pages are navigated.
+
+**Known issues.**
+1. The production bundle is ~500 kB because `ethers` is large. Acceptable for a local
+   prototype; code-splitting would be premature optimisation here.
+2. `AuthContext.jsx` exports `useAuth` alongside `AuthProvider`, which one lint rule
+   dislikes. This is the standard React context pattern and only affects hot-reload in
+   development; splitting it would make the file harder for students to follow.
+3. Token refresh is stored but not yet used — when the access token expires after an hour
+   the user signs in again. Wiring up the refresh endpoint is deferred; it is not required
+   by any FYP workflow.
+
+**Next step.** Phase 4 — the `IdentityManagement.sol` smart contract. Requires Ganache to be
+installed and running.
