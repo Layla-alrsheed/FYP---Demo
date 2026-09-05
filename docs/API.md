@@ -256,6 +256,80 @@ screens, not on every page load.
 
 ---
 
+## Identity — Flow A (Phase 7)
+
+Registration is three steps, because MetaMask signs in the browser and Django has no private
+key:
+
+```
+POST /api/identities/prepare/    file -> { document_hash, ipfs_cid }   nothing saved yet
+contract.registerIdentity(...)   MetaMask; the user approves
+POST /api/identities/register/   Django verifies on-chain, then saves
+```
+
+### `POST /api/identities/prepare/`
+
+**Purpose.** Hash the document and store it on IPFS.
+**Auth.** Required. **Role.** HOLDER. **Content type.** `multipart/form-data`.
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `document` | file | yes |
+| `document_type` | string | no |
+
+**Response `200`** — `{ "document_hash": "1e4ac7…73df", "ipfs_cid": "Qmdo…PejN" }`
+
+**Errors:** `400` empty/oversized file, or an identity already exists (checked in the
+database *and* on-chain). `403` wrong role. `503` IPFS unavailable.
+
+**Nothing is saved here.** The user has approved nothing yet, so there is no identity to
+record — only a hash and a CID they may choose to anchor.
+
+---
+
+### `POST /api/identities/register/`
+
+**Purpose.** Verify the transaction on-chain and save the identity.
+**Auth.** Required. **Role.** HOLDER.
+
+```json
+{
+  "document_hash": "1e4ac7a9…73df",
+  "ipfs_cid": "QmdoWYQu…PejN",
+  "transaction_hash": "0x2b4613…5049",
+  "document_type": "National ID"
+}
+```
+
+**Every value in that body is a claim made by the browser**, so Django verifies each one
+before writing anything:
+
+1. Did the transaction get mined **and succeed**? A reverted transaction is still mined and
+   still costs gas — it just changed nothing.
+2. Was it sent **by this user's wallet**? Transaction hashes are public, so without this
+   someone could submit another person's registration as their own.
+3. Does the chain actually hold **this hash and this CID**? The strongest check: it stops
+   asking about the transaction and reads the resulting state.
+
+**Response `201`** — the created identity.
+**Errors:** `400` transaction not found, not sent by this wallet, hash or CID mismatch, or
+already registered. `403` wrong role.
+
+---
+
+### `GET /api/identities/me/`
+
+**Purpose.** The signed-in user's identity, for the Identity page and dashboard.
+**Auth.** Required. **Role.** Any.
+
+**Response `200`** — `{ "identity": { … } }` or `{ "identity": null }`.
+
+**Why `null` rather than `404`?** "Not registered yet" is a normal state — it is what every
+new user sees. A `404` would trigger the frontend's error handling and show a failure
+message, when the correct response is the empty state inviting them to register.
+
+---
+
 ## Endpoints added in later phases
 
 | Endpoint | Phase |

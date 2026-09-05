@@ -1,5 +1,16 @@
-"""URL routes for the identities app. Endpoints are added in the phase that needs them."""
+"""URL routes for the identities app. Joined onto the "api/identities/" prefix.
 
-from django.urls import path  # noqa: F401
+    POST /api/identities/prepare/
+    POST /api/identities/register/
+    GET  /api/identities/me/
+"""
 
-urlpatterns = []
+from django.urls import path
+
+from .views import me_view, prepare_view, register_view
+
+urlpatterns = [
+    path("prepare/", prepare_view, name="identity-prepare"),
+    path("register/", register_view, name="identity-register"),
+    path("me/", me_view, name="identity-me"),
+]

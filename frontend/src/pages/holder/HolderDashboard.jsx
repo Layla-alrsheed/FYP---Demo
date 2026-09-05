@@ -1,36 +1,70 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api } from '../../api/client'
 import { Card, PageHeader, StatTile } from '../../components/ui/Card'
 import StatusBadge from '../../components/ui/StatusBadge'
-import { EmptyState } from '../../components/ui/States'
+import { EmptyState, ErrorMessage, LoadingState } from '../../components/ui/States'
+import { useAuth } from '../../context/AuthContext'
 
 /**
- * HolderDashboard — the first screen a Holder sees.
+ * HolderDashboard — a summary of the Holder's identity, credentials and access grants.
  *
- * WHAT IS IT?
- *   A summary of the three things a Holder cares about: is my identity registered, how many
- *   credentials do I have, and who currently has access to me.
+ * WHAT DATA DOES IT USE?
+ *       GET /api/identities/me/     identity status            (Phase 7 — live now)
+ *       GET /api/credentials/       credential count           (Phase 8)
+ *       GET /api/credentials/access/  active grants            (Phase 9)
  *
- * WHY DO WE NEED IT?
- *   Without it the Holder would have to visit three pages to answer "what is the state of my
- *   identity?". This gives that answer in one glance and links onward for the detail.
- *
- * WHAT DATA WILL IT USE? (wired up from Phase 7 onward)
- *       GET /api/identities/me/            → identity status
- *       GET /api/credentials/              → credential count
- *       GET /api/credentials/access/       → active grants
- *       GET /api/verification/activity/    → recent activity
- *
- * A RULE FROM THE UI BRIEF, APPLIED HERE
- *   Every number on this page must be real system data. There are no invented statistics
- *   and no charts. Right now the counts are 0 and the activity list shows an empty state,
- *   because there genuinely is no data yet — that is honest, and it is what the user would
- *   see on their first day too.
+ * THE RULE THIS PAGE FOLLOWS
+ *   Every number shown comes from real system data. The UI brief forbids inventing
+ *   statistics or adding charts to make a dashboard look busy. The credential and access
+ *   tiles are therefore ABSENT until Phases 8 and 9 provide them — showing "0" for something
+ *   we cannot yet count would be presenting a guess as a fact.
  */
 export default function HolderDashboard() {
-  // Phase 7 replaces these with useState + useEffect + api.get(). Until the endpoints exist,
-  // showing zero is truthful; inventing numbers would not be.
-  const identityStatus = 'unregistered'
-  const credentialCount = 0
-  const activeGrants = 0
+  const { token } = useAuth()
+
+  const [identity, setIdentity] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  async function load() {
+    setLoading(true)
+    setError(null)
+
+    try {
+      const data = await api.get('/identities/me/', token)
+      setIdentity(data.identity)
+    } catch (caught) {
+      setError(caught.message || 'Unable to load your dashboard.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  if (loading) {
+    return (
+      <>
+        <PageHeader title="Dashboard" />
+        <Card><LoadingState message="Loading your dashboard..." /></Card>
+      </>
+    )
+  }
+
+  if (error) {
+    return (
+      <>
+        <PageHeader title="Dashboard" />
+        <Card><ErrorMessage message={error} onRetry={load} /></Card>
+      </>
+    )
+  }
+
+  const registered = Boolean(identity)
 
   return (
     <>
@@ -43,23 +77,49 @@ export default function HolderDashboard() {
         <div className="stat-tile">
           <span className="stat-tile__label">Identity status</span>
           <span style={{ marginTop: 'var(--space-1)' }}>
-            <StatusBadge status={identityStatus} />
+            <StatusBadge
+              status={registered ? 'verified' : 'unregistered'}
+              label={registered ? 'Registered' : 'Not registered'}
+            />
           </span>
           <span className="stat-tile__hint">
-            Register your identity to anchor it to the blockchain.
+            {registered
+              ? 'Your identity is anchored to the blockchain.'
+              : 'Register your identity to anchor it to the blockchain.'}
           </span>
         </div>
 
-        <StatTile label="Credentials" value={credentialCount} />
-        <StatTile label="Active access grants" value={activeGrants} />
+        {registered && (
+          <StatTile
+            label="Document"
+            value={identity.document_type || 'Document'}
+            hint={`Registered ${new Date(identity.created_at).toLocaleDateString('en-GB', {
+              day: '2-digit', month: 'short', year: 'numeric',
+            })}`}
+          />
+        )}
       </div>
 
-      <Card title="Recent activity">
-        <EmptyState
-          title="No activity yet"
-          description="Your identity registrations, credentials and access changes will appear here."
-        />
-      </Card>
+      {!registered && (
+        <Card title="Get started">
+          <EmptyState
+            title="Register your identity"
+            description="Upload an identity document to anchor it to the blockchain. Only its fingerprint is stored on-chain — your personal data stays off it."
+            action={<Link to="/holder/identity" className="btn btn--primary">Register Identity</Link>}
+          />
+        </Card>
+      )}
+
+      {registered && (
+        <Card title="Recent activity">
+          {/* Wired to GET /api/verification/activity/ in Phase 12. Until then this is an
+              honest empty state rather than invented rows. */}
+          <EmptyState
+            title="No activity yet"
+            description="Credentials you receive and access you grant will appear here."
+          />
+        </Card>
+      )}
     </>
   )
 }

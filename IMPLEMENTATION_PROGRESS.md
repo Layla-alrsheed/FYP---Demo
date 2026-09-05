@@ -11,7 +11,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 4 | Smart contract | [x] |
 | 5 | Django ↔ blockchain integration | [x] |
 | 6 | IPFS integration | [x] |
-| 7 | Identity registration (Flow A) | [ ] |
+| 7 | Identity registration (Flow A) | [x] |
 | 8 | Credential issuance (Flow B) | [ ] |
 | 9 | Grant access (Flow C) | [ ] |
 | 10 | Verification (Flow D) | [ ] |
@@ -420,4 +420,74 @@ run. Verified against a running server:
 3. **The Pinata credentials were pasted into a chat transcript** and should be rotated in
    the Pinata dashboard before the project is submitted or shared.
 
-**Next step.** Phase 7 — identity registration (Flow A), the first end-to-end workflow.
+**Next step.** Phase 7 — identity registration (Flow A).
+
+---
+
+## Phase 7 — Identity registration, Flow A `[x]`
+
+**Objective.** The first complete workflow: a Holder uploads a document, Django hashes it and
+stores it on IPFS, MetaMask anchors the hash and CID on-chain, and Django verifies the
+transaction before saving the record.
+
+**Why registration is three steps, not one request.** Signing happens in the browser, because
+Django has no private key and must not have one. So the flow has to pause while MetaMask
+waits for approval, and no single HTTP request can wait for that:
+
+```
+POST /api/identities/prepare/    file -> hash + IPFS CID   (nothing saved yet)
+contract.registerIdentity(...)   MetaMask; the user approves
+POST /api/identities/register/   Django verifies on-chain, then saves
+```
+
+**The security idea in step 3.** Everything arriving there comes from the browser, which the
+user controls. So Django believes none of it and reads the chain instead: did the transaction
+succeed, was it sent by *this* wallet, and does the chain actually hold this hash and CID? The
+last check is the strongest — even if all three values were forged, the on-chain record would
+not match.
+
+**Files created.** `accounts/permissions.py` (IsHolder/IsIssuer/IsVerifier),
+`identities/{serializers,services,views,urls}.py`, `frontend/src/lib/contract.js`,
+`frontend/src/components/ui/TransactionStatus.{jsx,css}`, and rewrites of
+`HolderIdentity.jsx` and `HolderDashboard.jsx`.
+
+**Tests.** **116 backend tests pass** (up from 92). The 24 new ones are mostly negative, since
+step 3 is where the security sits: an invented transaction hash is rejected; **another
+wallet's transaction cannot be claimed** (transactions are public, so this is a real attack);
+a hash that does not match the chain is rejected; a mismatched CID is rejected; registering
+twice is refused; and role enforcement is proven on the server, because React's route guard is
+only a convenience.
+
+**Gate — met, verified in a real browser.** The full flow was driven through the actual React
+UI (a local wallet proxy stood in for MetaMask, signing with a real key and forwarding to
+Ganache, so the app's own code path ran unchanged). Result: document uploaded, transaction
+mined, record saved, and the Identity page rendering the real values. Cross-checked afterwards:
+
+```
+database hash   == blockchain hash   == SHA-256 recomputed from the IPFS download
+1e4ac7a9281d7b577566ebbc892c17299a732c2726f7f03e5e880e7acb2073df
+CID  QmdoWYQuoTM97Fwh1UufdsYe1yu6H6CZKYhVfdzuBbPejN   (matches on-chain)
+tx   0x2b4613705aa338acd448a869898de0140acedd6baf9e38ccceddf54ddd745049
+audit log: IDENTITY_REGISTERED
+```
+
+**Bug found in browser testing, fixed.** `HolderIdentity.jsx` chose its error message with
+`error?.message || describeContractError(error)`. Almost every JavaScript error has a
+`message`, so the translation essentially never ran — and an ethers failure put its raw
+internal dump on screen: *"could not coalesce error (error={ code: -32000 …"*. Exactly what
+the UI brief forbids. Now `ApiError` and `WalletError` (ours, already user-facing) use their
+own message and everything else is translated. **The unit tests could not have caught this** —
+it only appears when a real chain error reaches a real screen.
+
+**Known issues.**
+1. **The Pinata gateway is slow.** During verification the first two download attempts timed
+   out after 30s each before the third succeeded. The retry added in Phase 6 saved it, but a
+   verification could take a minute. Worth reducing `DOWNLOAD_TIMEOUT` before the demo, and
+   worth warming the gateway by fetching each CID once beforehand.
+2. Credential and access tiles are deliberately absent from the dashboard until Phases 8 and
+   9 supply real numbers. Showing "0" for something we cannot yet count would present a guess
+   as a fact.
+
+**Next step.** Phase 8 — credential issuance (Flow B). The issuer wallet
+`0x8baE8613674ca4F05dE892363F9C8D4C8d6175a7` is already authorized on-chain but still needs a
+Django account with the ISSUER role.
