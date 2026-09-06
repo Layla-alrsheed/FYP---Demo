@@ -12,6 +12,40 @@ day, not during.
 Run these in order. Each takes seconds; together they are the difference between a smooth
 demonstration and a scramble.
 
+### 1.0 The short way: `start.bat`
+
+Double-click **`start.bat`** in the project root, or run it from a terminal:
+
+```bash
+start.bat
+```
+
+It does §1.1 to §1.3 for you, in the only order that works, and stops with a clear message
+if any step fails. The one thing it cannot do is click **QUICKSTART** for you — it launches
+Ganache, tells you to click it, then waits up to three minutes for the chain to answer.
+
+It is deliberately careful about the two things that go wrong most often:
+
+- **It only redeploys when it has to.** It checks whether code actually exists at the
+  `CONTRACT_ADDRESS` in `backend/.env` *on the chain that is currently running*. A fresh
+  Ganache means a fresh deployment; an untouched chain keeps the contract and the demo data
+  you already have. Force a new deployment with `start.bat /fresh` — which is what you want
+  after rehearsing with `acceptance_test.py`.
+- **It starts Django only after deploying.** Django reads `CONTRACT_ADDRESS` once, at
+  startup, so a server started too early points at an address where nothing exists.
+
+Django and React each get their own window, so **closing the launcher does not stop them** —
+close the "Django backend" and "React frontend" windows for that.
+
+> If port 8000 is already taken, the script says so and continues rather than killing your
+> server. Close that window yourself and run the script again: a Django left over from
+> before a Ganache restart is holding a contract address that no longer exists, and every
+> blockchain call will fail in a confusing way.
+
+Read §1.1 to §1.3 anyway. In a viva you may well be asked what the script is doing, and
+"it starts three services and deploys a contract, in that order, because Django reads the
+address at startup" is a much better answer than "I double-click it".
+
 ### 1.1 Start the services
 
 **Ganache** — open the app and click **QUICKSTART**. It listens on `http://127.0.0.1:7545`.
