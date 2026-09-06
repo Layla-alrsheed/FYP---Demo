@@ -81,6 +81,13 @@ export default function IssuerCredentials() {
                   <tr key={credential.id}>
                     <td>{credential.credential_type}</td>
                     <td>
+                      {/* Name above address, not instead of it. The name is easier to read;
+                          the address is what the blockchain actually recorded, so both are
+                          shown. `holder_name` is blank until that holder completes their
+                          profile, and then only the address appears. */}
+                      {credential.holder_name && (
+                        <div className="cell-name">{credential.holder_name}</div>
+                      )}
                       <HashDisplay value={credential.holder_address} label="holder address" chars={6} />
                     </td>
                     <td><StatusBadge status={credential.status.toLowerCase()} /></td>

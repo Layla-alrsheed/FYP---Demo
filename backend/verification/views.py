@@ -100,6 +100,11 @@ def verify_view(request):
     if outcome.credential:
         response["credential_type"] = outcome.credential.credential_type
         response["issuer_name"] = outcome.credential.issuer.display_name
+        response["issuer_type"] = outcome.credential.issuer.organization_type_label
+        # The holder's own name. It is only ever rendered on a SUCCESSFUL result — a failed
+        # verification deliberately reveals nothing about the holder — and the verifier
+        # reaches this point only because the holder granted them access.
+        response["holder_name"] = outcome.credential.holder.display_name
 
     return Response(response)
 

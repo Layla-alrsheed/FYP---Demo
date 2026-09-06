@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { api } from '../api/client'
-import { onAccountChanged } from '../lib/wallet'
+import { forgetWallet, onAccountChanged } from '../lib/wallet'
 
 /**
  * AuthContext — who is currently signed in.
@@ -14,12 +14,14 @@ import { onAccountChanged } from '../lib/wallet'
  *   component below can read it with useAuth(), no matter how deeply nested it is.
  *
  * WHAT IS STORED HERE?
- *       user     { id, wallet_address, short_address, role, display_name }
+ *       user     { id, wallet_address, short_address, role, display_name,
+ *                  first_name, last_name, organization_name, organization_type,
+ *                  profile_completed }
  *       token    the JWT access token — sent as "Authorization: Bearer ..." on every request
  *       refresh  the longer-lived token used to obtain a new access token
  *
- *   NOTE: no private key, no seed phrase, ever. MetaMask holds the private key and never
- *   reveals it — this application only ever sees the ADDRESS and SIGNATURES.
+ *   NOTE: no private key, no seed phrase, ever. The wallet holds the private key and
+ *   never reveals it — this application only ever sees the ADDRESS and SIGNATURES.
  */
 
 const AuthContext = createContext(null)
@@ -74,13 +76,37 @@ export function AuthProvider({ children }) {
   }
 
   /**
-   * Signs out. Note this clears OUR session only — it does not and cannot disconnect
-   * MetaMask itself, because a website has no authority over the user's wallet. The user
-   * disconnects the site from within MetaMask if they want to.
+   * Signs out. Note this clears OUR session only — it does not and cannot disconnect the
+   * wallet itself, because a website has no authority over it. The user disconnects the
+   * site from within MetaMask or Trust Wallet if they want to.
    */
   function disconnect() {
     setSession({ user: null, token: null, refresh: null })
     localStorage.removeItem(STORAGE_KEY)
+    // Also forget WHICH wallet was used, so the next person to open the login page is
+    // offered both buttons again instead of being silently tied to the previous choice.
+    forgetWallet()
+  }
+
+  /**
+   * Replaces the stored user with a fresh copy from the server.
+   *
+   * WHY IS THIS SEPARATE FROM signIn()?
+   *   signIn() means "a new session has started" and writes the tokens too. This means "the
+   *   same session, but the user's own details changed" — which is exactly what happens when
+   *   the profile dialog saves a name. Reusing signIn() would require passing the tokens
+   *   back in just to keep them, and forgetting to do so would sign the user out.
+   *
+   *   Writing it here rather than reloading the page is what makes the profile dialog close
+   *   instantly: `profile_completed` flips to true in context, and the component that was
+   *   rendering the dialog stops doing so on the very next render.
+   */
+  function updateUser(nextUser) {
+    setSession((current) => {
+      const next = { ...current, user: nextUser }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
   }
 
   /**
@@ -128,7 +154,7 @@ export function AuthProvider({ children }) {
   }, [token])
 
   /**
-   * Signs the user out if they switch accounts in MetaMask.
+   * Signs the user out if they switch accounts in their wallet.
    *
    * WHY IS THIS NECESSARY?
    *   Our JWT was issued for one specific wallet. If the user switches to a different
@@ -148,7 +174,7 @@ export function AuthProvider({ children }) {
     })
   }, [user])
 
-  const value = { user, token, refresh, signIn, disconnect }
+  const value = { user, token, refresh, signIn, disconnect, updateUser }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

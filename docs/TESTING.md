@@ -1,6 +1,6 @@
 # Testing
 
-**271 automated tests** — 231 Django tests and 40 smart-contract tests — plus an
+**283 automated tests** — 243 Django tests and 40 smart-contract tests — plus an
 end-to-end acceptance run of 38 checks against the live system.
 
 ```bash
@@ -90,11 +90,32 @@ unrepresentable, not merely forbidden.
 `test_access_is_still_valid_just_before_it_expires` is paired with the expiry test on purpose:
 without it, the expiry test could pass simply because access never worked at all.
 
-### Authentication — 33 tests
+### Authentication — 45 tests
 Real wallets and real signatures via `eth_account` — the same cryptography MetaMask uses, not
 mocks. Covers the four required scenarios plus: a signature over different text is rejected;
 an expired nonce is rejected; every failure returns an identical message so an attacker
 cannot learn which check failed; a tampered JWT is rejected.
+
+Nine of these cover the **profile step** (`accounts/test_profile.py`) — the name a user enters
+once an administrator has assigned their role. The rules are enforced in the React dialog for
+speed, and again in Django because the dialog runs on the user's own machine:
+
+- a Holder must give both a first and a last name; an Issuer or Verifier must give an
+  institution name **and** a type;
+- a wallet with no role yet cannot complete a profile at all, because the role is what decides
+  which questions apply;
+- `test_a_holder_cannot_claim_to_be_an_institution` sends organization fields as a Holder and
+  asserts they are discarded — a modified frontend cannot use this endpoint to make a person
+  look like a ministry;
+- a rejected submission does **not** mark the profile complete, so a failed save cannot lock a
+  user out of the dialog with no name stored;
+- `display_name` is derived, never typed, so the database and every screen agree by
+  construction.
+
+Three more (`accounts/test_admin_smoke.py`) simply open the Django admin's user list, edit and
+add pages. The admin is how roles are assigned, so a broken form there blocks the whole
+demonstration before it starts — and a mistake in a fieldset would otherwise only appear when
+a human clicked the page.
 
 ### Hashing and storage — 29 tests
 `test_changing_one_byte_changes_the_hash_completely` asserts that changing `44012345` to
@@ -194,6 +215,9 @@ These are real and belong in the final report.
 | **No token refresh** | After an hour the user signs in again |
 | **Activity feed is not paginated** | Every entry is returned at once |
 | **Verification uses the newest credential** | The API accepts `credential_id` but the UI has no chooser |
+| **Only the MetaMask path was tested against a real extension** | The login page offers MetaMask and Trust Wallet through EIP-6963 wallet discovery, and both buttons were verified with simulated announcements, but every end-to-end run used MetaMask. The Trust Wallet path is the same code with a different provider object, so it is expected to work — it has not been demonstrated |
+| **The profile gate is enforced in the browser** | Django validates the profile *contents* on every save, but it does not block the other endpoints while a profile is incomplete. A user editing their own JavaScript could dismiss the dialog and use the system without a name; nothing is exposed by that, because a missing name only means screens fall back to showing the wallet address |
+| **A name is self-declared** | Nobody checks that the wallet calling itself "Ministry of Health" is one. What the system verifies cryptographically is the *credential*, not the label its issuer chose. On-chain `addIssuer()` remains the real authorization — the name is for the reader |
 
 ### Deliberately out of scope
 

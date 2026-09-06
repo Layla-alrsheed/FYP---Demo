@@ -1105,11 +1105,89 @@ after a Ganache restart.
 
 ---
 
+## Enhancement after Phase 15 — wallet choice and account profiles
+
+Requested by the student once the fifteen phases were finished. Two changes, neither of which
+alters any of the five workflows.
+
+### 1. Two wallets on the login page
+
+The single **Connect Wallet** button became **Continue with MetaMask** and **Continue with
+Trust Wallet**, each with its own logo.
+
+The problem this solves is real rather than cosmetic. There is only one `window.ethereum`, and
+every installed wallet tries to claim it — whichever loads last wins, and the page cannot even
+see the others. A second button that called `window.ethereum` would therefore have opened
+MetaMask while claiming to open Trust Wallet.
+
+`lib/wallet.js` now uses **EIP-6963 wallet discovery**: the page dispatches
+`eip6963:requestProvider`, every installed wallet answers with `eip6963:announceProvider`
+carrying **its own** provider object, and the button the user presses hands that specific
+provider to `connectWallet()`. The choice is remembered in `localStorage` and read back by
+`lib/contract.js`, which matters more than it first appears: the transaction must be signed by
+the same address that signed the login, because the contract checks `msg.sender` against the
+holder or issuer it has on record.
+
+`window.ethereum` is kept as a fallback for an older extension that announces nothing, so a
+wallet is never unreachable. A wallet that is not installed shows an install link rather than a
+dead disabled button.
+
+**Not demonstrated:** every end-to-end run used MetaMask. The Trust Wallet path is the same
+code with a different provider object; both buttons were verified with simulated
+announcements. This is listed in `docs/TESTING.md` under Known limitations.
+
+### 2. A name, asked once, after the role is assigned
+
+Assigning a role answers *what may this wallet do*. It does not answer *who is it* — and until
+somebody says, every screen can only show `0x71a3…9a92`, which tells a Verifier nothing about
+the institution it is being asked to trust.
+
+So `User` gained `first_name` / `last_name` (Holder), `organization_name` /
+`organization_type` (Issuer and Verifier, Government or Company), and `profile_completed`. The
+first time a user arrives with a role, `ProfileDialog` asks the questions that fit that role
+and does not let them past until it has an answer.
+
+Three decisions worth defending:
+
+- **Separate fields, not one "name" box.** A Holder is a person; an Issuer is an institution.
+  One text field would lose that distinction, and no screen could then show "Government" beside
+  an issuer's name.
+- **`display_name` is derived, never typed.** `User.save()` rebuilds it from the fields on
+  every write, so the database, the admin and every screen agree by construction.
+- **The role is read from `request.user`, never from the request body.** Otherwise a user
+  would be choosing which validation rules to be judged by. `test_a_holder_cannot_claim_to_be_
+  an_institution` proves the organization fields are discarded for a Holder.
+
+The gate itself is **enforced in the browser**, by decision: Django validates what a profile
+may contain, but does not block the other endpoints while one is incomplete. Nothing is exposed
+by dismissing the dialog — a missing name only means screens fall back to the wallet address.
+This is stated plainly in `docs/TESTING.md` rather than implied to be a security control.
+
+Names now appear wherever an address used to stand alone: the issuer's credential list, the
+verifier's history and result screen, the holder's "grant access to" picker (with the
+institution type, which is the fact the holder is actually weighing up), and the top bar. In
+every case the name is shown **above** the truncated address, never instead of it — the address
+is what the blockchain acts on, and hiding it would leave the user unable to confirm which
+account is about to sign.
+
+A `/profile` page reuses the same dialog so a typo can be corrected later.
+
+**Tests.** **243 backend tests pass** (up from 231). The 12 new ones: 9 on the profile
+endpoint, 3 opening the admin's user pages — the admin is how roles are assigned, so a broken
+form there would block a demonstration before it starts. `npm run build` and `oxlint` are clean.
+Both login states and both dialog variants were checked in a browser at 1440px and 375px.
+
+**Known issue.** A name is self-declared and verified by nobody. What the system proves
+cryptographically is the credential and the issuer's signature; `addIssuer()` on the contract
+is still the real authorization. The runbook says this out loud, because a supervisor will ask.
+
+---
+
 ## All phases complete
 
 | | |
 | --- | --- |
-| Tests | 231 Django + 40 contract, plus a 38-check acceptance run |
-| Endpoints | 21, all documented and cross-checked against the URL resolver |
+| Tests | 243 Django + 40 contract, plus a 38-check acceptance run |
+| Endpoints | 22, all documented and cross-checked against the URL resolver |
 | Workflows | all five, proven end to end in a browser and by script |
 | Documentation | architecture, API, contract, testing, requirements check, demo runbook |

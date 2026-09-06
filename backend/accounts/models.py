@@ -85,8 +85,57 @@ class User(AbstractBaseUser, PermissionsMixin):
         default=Role.UNASSIGNED,
     )
 
-    # A friendly name shown in the UI (e.g. "University of X"). Optional — the wallet address
-    # is the real identifier.
+    class OrganizationType(models.TextChoices):
+        """Whether an Issuer or Verifier is a public body or a private company.
+
+        The thesis distinguishes the two because they carry different weight: a passport
+        issued by a government ministry is not the same kind of claim as a staff badge
+        issued by a company. Storing it as a fixed choice rather than free text means the
+        UI can label it consistently and nobody can type "Gov." one day and "gov" the next.
+        """
+
+        GOVERNMENT = "GOVERNMENT", "Government"
+        COMPANY = "COMPANY", "Company"
+
+    # ---- Profile ------------------------------------------------------------------------
+    #
+    # WHY ARE THESE SEPARATE FIELDS INSTEAD OF ONE "name" BOX?
+    #     Because the three roles are different KINDS of thing. A Holder is a person and has
+    #     a first and last name. An Issuer and a Verifier are organizations: they have one
+    #     institution name plus a type. Squashing all of that into a single text field would
+    #     lose the distinction, and the UI could no longer show "Government" next to an
+    #     issuer's name.
+    #
+    #     Every one of them is `blank=True` because a wallet row is created the moment it
+    #     first authenticates, long before anybody has typed a name. The profile is filled in
+    #     afterwards, once the administrator has assigned a role — and it is the role that
+    #     decides which of these fields apply.
+
+    # Holder only.
+    first_name = models.CharField(max_length=50, blank=True)
+    last_name = models.CharField(max_length=50, blank=True)
+
+    # Issuer and Verifier only.
+    organization_name = models.CharField(max_length=100, blank=True)
+    organization_type = models.CharField(
+        max_length=16,
+        choices=OrganizationType.choices,
+        blank=True,
+    )
+
+    # Has the user filled the profile in yet? This is what the frontend checks to decide
+    # whether to show the "tell us who you are" dialog.
+    #
+    # WHY A FLAG RATHER THAN CHECKING WHETHER THE NAME FIELDS ARE EMPTY?
+    #     Because "which fields count" depends on the role, and that rule would then have to
+    #     be written in Python and again in JavaScript. One boolean, set in one place when
+    #     the profile is saved, cannot drift out of step with itself.
+    profile_completed = models.BooleanField(default=False)
+
+    # A friendly name shown in the UI (e.g. "University of X"). Kept as one ready-made string
+    # because almost every screen wants exactly that — the credential list, the verification
+    # result, the holder's "grant access to" dropdown. It is DERIVED from the fields above by
+    # sync_display_name() below, never typed independently, so the two cannot disagree.
     display_name = models.CharField(max_length=100, blank=True)
 
     is_active = models.BooleanField(default=True)
@@ -107,11 +156,39 @@ class User(AbstractBaseUser, PermissionsMixin):
         label = self.display_name or self.wallet_address
         return f"{label} ({self.role})"
 
+    def sync_display_name(self):
+        """Rebuild display_name from the structured profile fields.
+
+        This is the ONE place that decides how a user is named on screen:
+
+            Holder              "Sara Ahmed"           first name + last name
+            Issuer / Verifier   "Ministry of Health"   the organization name
+
+        It is called from save(), so every code path that writes a user — the API, the Django
+        admin, a test, the shell — ends up with the same display name. An existing name is
+        left untouched when there is nothing to derive one from, so this can never wipe a
+        value a staff member typed by hand in the admin.
+        """
+        if self.role == self.Role.HOLDER:
+            derived = f"{self.first_name} {self.last_name}".strip()
+        else:
+            derived = self.organization_name.strip()
+
+        if derived:
+            self.display_name = derived
+
+    @property
+    def organization_type_label(self):
+        """'Government', 'Company' or '' — the readable form of organization_type."""
+        return self.get_organization_type_display() if self.organization_type else ""
+
     def save(self, *args, **kwargs):
         # A safety net: even if a wallet address slips in from somewhere other than
         # create_user(), it still gets normalised before it reaches the database.
         if self.wallet_address:
             self.wallet_address = self.wallet_address.lower()
+        # Keep the display name in step with the profile fields on every single save.
+        self.sync_display_name()
         super().save(*args, **kwargs)
 
     @property

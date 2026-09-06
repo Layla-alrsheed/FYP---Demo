@@ -73,11 +73,25 @@ export default function VerificationResult({ result, onVerifyAnother }) {
       {result.verified && (
         <div className="vresult__details">
           <DataRow label="Holder">
+            {/* The holder's name is shown only on a SUCCESSFUL result, and only because the
+                holder granted this verifier access. A failed verification reveals nothing
+                about them — see the `result.verified` guard around this whole block. */}
+            {result.holder_name && <div className="cell-name">{result.holder_name}</div>}
             <HashDisplay value={result.holder_address} label="holder address" />
           </DataRow>
           <DataRow label="Credential">{result.credential_type}</DataRow>
           <DataRow label="Issuer">
-            {result.issuer_name || (
+            {result.issuer_name ? (
+              <>
+                <div className="cell-name">{result.issuer_name}</div>
+                {/* "Government" or "Company". This is the single most useful fact about an
+                    issuer a verifier is being asked to trust, so it is shown next to the
+                    name rather than left in a detail panel. */}
+                {result.issuer_type && (
+                  <div className="text-secondary text-sm">{result.issuer_type}</div>
+                )}
+              </>
+            ) : (
               <HashDisplay value={result.issuer_address} label="issuer address" />
             )}
           </DataRow>

@@ -33,20 +33,33 @@ GANACHE = "http://127.0.0.1:7545"
 # countless tutorials — and hold nothing of value on any real network. Fixed keys mean the
 # same three accounts appear every time, so MetaMask only needs importing once and the roles
 # assigned in the Django admin persist between runs.
+# Each entry also carries the PROFILE fields, so the demonstration accounts start with a
+# completed profile and nobody is stopped by the "complete your profile" dialog in the middle
+# of a live demo. `name` is left as the value display_name is expected to end up with, and it
+# is derived from these fields by User.save() rather than set independently.
+#
+# To demonstrate the profile step itself, open the Django admin, untick "profile completed"
+# on one of these accounts, and sign in as it — the dialog appears again.
 DEMO_ACCOUNTS = [
     {
         "role": "HOLDER",
-        "name": "",
+        "name": "Sara Ahmed",
+        "profile": {"first_name": "Sara", "last_name": "Ahmed"},
         "key": "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
     },
     {
         "role": "ISSUER",
         "name": "University of Example",
+        "profile": {
+            "organization_name": "University of Example",
+            "organization_type": "GOVERNMENT",
+        },
         "key": "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
     },
     {
         "role": "VERIFIER",
         "name": "Company B",
+        "profile": {"organization_name": "Company B", "organization_type": "COMPANY"},
         "key": "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
     },
 ]
@@ -152,17 +165,30 @@ def main():
             user = User.objects.create_user(
                 wallet_address=account.address.lower(),
                 role=entry["role"],
-                display_name=entry["name"],
+                profile_completed=True,
+                **entry["profile"],
             )
             did(f"created {entry['role']} account")
-        elif user.role != entry["role"] or user.display_name != entry["name"]:
+        elif (
+            user.role != entry["role"]
+            or user.display_name != entry["name"]
+            or not user.profile_completed
+        ):
             if args.check:
-                bad(f"{entry['role']} has the wrong role ({user.role})", "run without --check")
+                bad(
+                    f"{entry['role']} has the wrong role or an incomplete profile "
+                    f"({user.role})",
+                    "run without --check",
+                )
                 continue
             user.role = entry["role"]
-            user.display_name = entry["name"]
-            user.save(update_fields=["role", "display_name"])
-            did(f"corrected the {entry['role']} role")
+            for field, value in entry["profile"].items():
+                setattr(user, field, value)
+            user.profile_completed = True
+            # No update_fields here: save() also rebuilds display_name from the profile
+            # fields, and listing columns by hand would eventually miss one.
+            user.save()
+            did(f"corrected the {entry['role']} role and profile")
 
         # -- gas --
         balance = w3.eth.get_balance(account.address)

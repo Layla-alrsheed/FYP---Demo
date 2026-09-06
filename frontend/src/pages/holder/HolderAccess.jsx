@@ -333,9 +333,14 @@ export default function HolderAccess() {
                 { value: '', label: 'Select a verifier' },
                 // Chosen from a list, never typed: one wrong character in a 42-character
                 // address could grant access to a stranger, permanently recorded on-chain.
+                // The institution type ("Government" / "Company") is part of the label,
+                // because it is the fact the holder is really weighing up when deciding who
+                // may see their identity.
                 ...verifiers.map((v) => ({
                   value: v.wallet_address,
-                  label: v.display_name ? `${v.display_name} (${v.short_address})` : v.short_address,
+                  label: v.display_name
+                    ? `${v.display_name}${v.organization_type_label ? ` — ${v.organization_type_label}` : ''} (${v.short_address})`
+                    : v.short_address,
                 })),
               ]}
             />
@@ -388,7 +393,21 @@ export default function HolderAccess() {
         }
       >
         <DataRow label="Verifier">
-          {selectedVerifier?.display_name || selectedVerifier?.short_address}
+          {selectedVerifier?.display_name ? (
+            <>
+              <div className="cell-name">{selectedVerifier.display_name}</div>
+              {selectedVerifier.organization_type_label && (
+                <div className="text-secondary text-sm">
+                  {selectedVerifier.organization_type_label}
+                </div>
+              )}
+              <div className="text-secondary text-sm mono">
+                {selectedVerifier.short_address}
+              </div>
+            </>
+          ) : (
+            selectedVerifier?.short_address
+          )}
         </DataRow>
         <DataRow label="Duration">
           {DURATIONS.find((d) => d.value === durationDays)?.label}

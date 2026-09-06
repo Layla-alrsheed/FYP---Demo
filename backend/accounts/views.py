@@ -4,6 +4,7 @@ Authentication endpoints.
     GET  /api/auth/nonce/?wallet_address=0x...   ask for a challenge to sign
     POST /api/auth/login/                        submit the signature, receive a JWT
     GET  /api/auth/me/                           who am I? (requires the JWT)
+    PUT  /api/auth/profile/                      save my name / institution
 
 WHAT DOES A VIEW DO HERE?
     Very little on purpose. It reads the request, hands the work to serializers.py
@@ -19,7 +20,12 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .serializers import LoginSerializer, NonceRequestSerializer, UserSerializer
+from .serializers import (
+    LoginSerializer,
+    NonceRequestSerializer,
+    ProfileSerializer,
+    UserSerializer,
+)
 from .services import AuthenticationFailed, create_nonce, verify_signature
 
 # The developer's channel. Detailed reasons for a rejection go here, never to the browser.
@@ -129,3 +135,63 @@ def me_view(request):
     runs — IsAuthenticated returns 401 first.
     """
     return Response(UserSerializer(request.user).data)
+
+
+@api_view(["PUT"])
+@permission_classes([IsAuthenticated])
+def profile_view(request):
+    """Save the signed-in user's name (Holder) or institution (Issuer / Verifier).
+
+    Request     PUT /api/auth/profile/
+                Holder              { "first_name": "Sara", "last_name": "Ahmed" }
+                Issuer / Verifier   { "organization_name": "Ministry of Health",
+                                      "organization_type": "GOVERNMENT" }
+    Auth        required
+    Response    200 the updated user object, in the same shape /api/auth/me/ returns
+                400 { "errors": { "first_name": "Enter your first name." } }
+
+    WHY DOES THIS EXIST?
+        Assigning a role answers "what may this wallet do", but not "who is it". Until the
+        user says, every screen can only show 0x71a3...9a92 — which is unreadable, and
+        useless to a Verifier being asked to trust an issuer. So immediately after a role is
+        assigned, the frontend opens a dialog and posts the answer here.
+
+    WHY PUT AND NOT POST?
+        PUT means "make the profile look like this". Sending the same body twice leaves the
+        account in exactly the same state — the property called IDEMPOTENCE. That is the
+        honest verb for an update, and it also means a user editing their name later reuses
+        this same endpoint instead of needing a second one.
+
+    WHICH FIELDS ARE REQUIRED DEPENDS ON THE ROLE, and the role is read from `request.user`
+    — the account the JWT proves. It is deliberately NOT read from the request body: a user
+    could put anything there, and would then be choosing which rules to be judged by.
+    """
+    serializer = ProfileSerializer(data=request.data, role=request.user.role)
+
+    if not serializer.is_valid():
+        return Response(
+            {
+                "message": "Please check the details you entered.",
+                "errors": serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user = request.user
+
+    # setattr over the validated data rather than four assignments: the serializer has
+    # already decided exactly which fields are allowed through for this role, including
+    # blanking the ones that do not apply.
+    for field, value in serializer.validated_data.items():
+        setattr(user, field, value)
+
+    # The flag the frontend uses to stop showing the dialog. Set here, after validation
+    # passed, so a rejected submission never marks the profile as done.
+    user.profile_completed = True
+
+    # save() also calls sync_display_name(), so display_name is rebuilt from these fields.
+    user.save()
+
+    logger.info("Profile updated for %s (%s)", user.wallet_address, user.role)
+
+    return Response(UserSerializer(user).data)

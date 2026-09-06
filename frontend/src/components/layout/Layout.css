@@ -73,6 +73,17 @@
   border-radius: var(--radius-sm);
 }
 
+/* The account's name, beside the address. A long institution name is truncated with an
+   ellipsis rather than being allowed to push the address off the bar — the address is the
+   thing the user must always be able to see. The full name is in the title attribute. */
+.topbar__name {
+  font-size: var(--text-sm);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .topbar__address {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -166,8 +177,10 @@
     display: block;
   }
 
-  /* The role chip is the first thing to go — the address matters more. */
-  .topbar__role {
+  /* The role chip is the first thing to go — the address matters more. The name goes with
+     it: the Profile page still shows it, and at this width the address must win. */
+  .topbar__role,
+  .topbar__name {
     display: none;
   }
 

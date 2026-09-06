@@ -21,12 +21,15 @@ from .models import AuthNonce, User
 class UserAdmin(BaseUserAdmin):
     # The columns in the user list. Putting `role` here means you can see everyone's role at
     # a glance without opening each record.
-    list_display = ("wallet_address", "display_name", "role", "is_staff", "created_at")
+    list_display = (
+        "wallet_address", "display_name", "role", "organization_type",
+        "profile_completed", "is_staff", "created_at",
+    )
 
     # A dropdown filter in the sidebar, so you can show only Issuers, for example.
-    list_filter = ("role", "is_staff", "is_active")
+    list_filter = ("role", "organization_type", "profile_completed", "is_staff", "is_active")
 
-    search_fields = ("wallet_address", "display_name")
+    search_fields = ("wallet_address", "display_name", "organization_name")
     ordering = ("-created_at",)
 
     # `role` is editable straight from the list page — no need to open the record.
@@ -36,7 +39,23 @@ class UserAdmin(BaseUserAdmin):
     # The layout of the edit form. We inherit from Django's UserAdmin, which expects a
     # username and password, so we must redefine these to match our wallet-based model.
     fieldsets = (
+        # display_name is read-only because it is DERIVED: models.sync_display_name() rebuilds
+        # it from the profile fields on every save, so anything typed here would be
+        # overwritten. Editing the name means editing the fields below it.
         (None, {"fields": ("wallet_address", "display_name")}),
+        ("Profile", {
+            "fields": (
+                "first_name", "last_name",
+                "organization_name", "organization_type",
+                "profile_completed",
+            ),
+            "description": (
+                "Holders have a first and last name. Issuers and Verifiers have an "
+                "institution name and a type. The user fills these in themselves after a "
+                "role is assigned; correct them here only if they got it wrong. Unticking "
+                "'profile completed' makes the setup dialog appear for them again."
+            ),
+        }),
         ("Role", {
             "fields": ("role",),
             "description": (
@@ -55,6 +74,8 @@ class UserAdmin(BaseUserAdmin):
             "fields": ("wallet_address", "display_name", "role"),
         }),
     )
+
+    readonly_fields = ("display_name",)
 
     # Our User has no password field to display, so remove the inherited password widgets.
     filter_horizontal = ()

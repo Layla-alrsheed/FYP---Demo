@@ -41,6 +41,13 @@ export default function PendingRole() {
           before you can use the system.
         </p>
 
+        {/* Says what happens next, so the wait has a visible end. An empty state that only
+            says "nothing here" leaves the user with no idea what they are waiting for. */}
+        <p className="text-secondary text-sm">
+          Once your role is approved you will be asked for your name, or your institution,
+          so it can be shown in place of your wallet address.
+        </p>
+
         <p className="text-secondary mono text-sm">{user?.wallet_address}</p>
 
         <div style={{ marginTop: 'var(--space-4)' }}>

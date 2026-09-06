@@ -39,6 +39,9 @@ class VerificationRecordSerializer(serializers.ModelSerializer):
 
     holder_address = serializers.CharField(source="holder.wallet_address", read_only=True)
     holder_short = serializers.CharField(source="holder.short_address", read_only=True)
+    # The holder's name in the verifier's own history. Blank until the holder completes
+    # their profile, so the template falls back to the short address.
+    holder_name = serializers.CharField(source="holder.display_name", read_only=True)
     is_verified = serializers.BooleanField(read_only=True)
 
     class Meta:
@@ -47,6 +50,7 @@ class VerificationRecordSerializer(serializers.ModelSerializer):
             "id",
             "holder_address",
             "holder_short",
+            "holder_name",
             "credential_type",
             "result",
             "reason",

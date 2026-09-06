@@ -164,11 +164,22 @@ The whole story takes about eight minutes. Switch MetaMask accounts between each
 
 ### Step 1 — The Holder signs in *(no password anywhere)*
 
-Open `http://localhost:5173`, select the **Holder** account in MetaMask, click **Connect
-Wallet**, and approve the signature request.
+Open `http://localhost:5173`, select the **Holder** account in MetaMask, click **Continue
+with MetaMask**, and approve the signature request.
 
 > Worth saying: *"There is no password in this system. MetaMask is proving I control this
 > wallet by signing a one-time random number. Nothing secret is ever sent."*
+
+**The login page offers two wallets.** Only the ones actually installed are clickable; the
+other shows *"Not installed — get it"*. If asked why there are two buttons rather than one
+generic *Connect*: a browser can hold several wallets and they all compete for the same
+`window.ethereum` object, so a generic button opens whichever one won that race. The page uses
+**EIP-6963 wallet discovery**, where each wallet announces itself with its own provider, and
+the button you press is the wallet you get — for the login signature and for every later
+transaction.
+
+Demonstrate with MetaMask. Only the MetaMask path has been driven end to end (`docs/TESTING.md`
+lists this under Known limitations); do not claim the Trust Wallet path has been rehearsed.
 
 ### Step 2 — Register the identity *(Flow A)*
 
@@ -249,6 +260,22 @@ returns **ACCESS DENIED**.
 > *"Nothing about the credential changed — same document, same hash, same signature, still on
 > the same blockchain. Only my decision changed, and that alone stopped the verification. In a
 > centralized system I'd have to ask the company to delete my data and hope they did."*
+
+### Optional — The profile step
+
+`prepare_demo.py` leaves all three demonstration accounts with a completed profile, so nothing
+interrupts the eight-minute story. To show the step itself, open
+`http://127.0.0.1:8000/admin/`, find the account, untick **profile completed**, and sign in as
+it: a dialog asks for a first and last name (Holder) or an institution name and type,
+Government or Company (Issuer / Verifier), and the account cannot proceed until it is answered.
+
+> Worth saying: *"Assigning a role says what this wallet may do. It does not say who it is.
+> Until somebody answers, every screen can only show 0x71a3…9a92 — which tells a verifier
+> nothing about the institution it is being asked to trust."*
+
+Be precise about what the name is and is not: it is a **label**, self-declared and not
+verified by anyone. What the system proves cryptographically is the credential and the
+issuer's signature; `addIssuer()` on the contract is still the real authorization.
 
 ### Step 8 — The audit trail
 
@@ -393,6 +420,7 @@ Restart everything in this order, which resolves almost anything:
 - [ ] `acceptance_test.py` says **ALL FIVE WORKFLOWS PASSED**
 - [ ] `prepare_demo.py` run once more, for a clean slate
 - [ ] MetaMask has the Ganache network and all three accounts, renamed
+- [ ] The login page shows **Continue with MetaMask** (not "Not installed")
 - [ ] `docs/demo/national-id.txt` findable in the file picker
 - [ ] Browser zoom raised so the audience can read it
 - [ ] A second terminal open, ready for the tampering command

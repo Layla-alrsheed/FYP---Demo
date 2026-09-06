@@ -1,19 +1,19 @@
 import { BrowserProvider, Contract } from 'ethers'
 import IdentityManagementABI from '../contracts/IdentityManagement.json'
 import { api } from '../api/client'
-import { WalletError } from './wallet'
+import { getProvider, WalletError } from './wallet'
 
 /**
  * Talking to the smart contract from the browser.
  *
  * WHY DOES THE BROWSER TALK TO THE CONTRACT AT ALL, WHEN DJANGO ALREADY CAN?
  *   Because Django can only READ. Writing to the blockchain means signing a transaction with
- *   a private key, and the only place that key exists is inside MetaMask, on the user's own
- *   machine. Django never has it — and must not, or the identity would no longer belong to
+ *   a private key, and the only place that key exists is inside the user's wallet extension
+ *   (MetaMask or Trust Wallet), on their own machine. Django never has it — and must not, or the identity would no longer belong to
  *   the user.
  *
  *   So the division of work is:
- *       React + MetaMask  ->  every write (register, issue, grant, revoke)
+ *       React + wallet    ->  every write (register, issue, grant, revoke)
  *       Django            ->  every read, plus checking that the writes really happened
  *
  * WHERE DOES THE CONTRACT ADDRESS COME FROM?
@@ -71,7 +71,17 @@ export function resetContractCache() {
 export async function getContract(token) {
   const address = await getContractAddress(token)
 
-  const provider = new BrowserProvider(window.ethereum)
+  // getProvider() returns the wallet the user actually chose on the login page - MetaMask
+  // or Trust Wallet - not merely whichever extension happened to claim window.ethereum.
+  // That matters: the transaction must be signed by the SAME address that signed the login,
+  // because the contract checks msg.sender against the holder or issuer it has on record.
+  const injected = getProvider()
+
+  if (!injected) {
+    throw new WalletError('No wallet was found. Please connect MetaMask or Trust Wallet.')
+  }
+
+  const provider = new BrowserProvider(injected)
   const signer = await provider.getSigner()
 
   return new Contract(address, IdentityManagementABI, signer)
@@ -103,9 +113,9 @@ export function toBytes32(hexString) {
  * `require` messages in IdentityManagement.sol, translated into plain language.
  */
 export function describeContractError(error) {
-  // The user pressed Reject in MetaMask. That is a decision, not a failure.
+  // The user pressed Reject in their wallet. That is a decision, not a failure.
   if (error?.code === 'ACTION_REJECTED' || error?.code === 4001) {
-    return 'You cancelled the transaction in MetaMask.'
+    return 'You cancelled the transaction in your wallet.'
   }
 
   // ethers puts the contract's revert message here when it can decode it.

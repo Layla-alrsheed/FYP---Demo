@@ -30,8 +30,82 @@
   margin-bottom: var(--space-5);
 }
 
-.login__connect {
+/* ---- The wallet chooser -------------------------------------------------------------
+   Two options, stacked. A plain list rather than a grid: on a 375px phone side-by-side
+   buttons would squeeze the labels, and there are only ever two of them. */
+
+.login__wallets {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wallet-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   width: 100%;
+  padding: var(--space-3);
+  font-family: inherit;
+  font-size: var(--text-base);
+  color: var(--color-text);
+  text-align: left;
+  text-decoration: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.wallet-button:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-background);
+}
+
+/* A visible focus ring is required for keyboard users — never remove the outline without
+   putting something equally clear in its place. */
+.wallet-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.wallet-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* A fixed box so the two logos line up even though the source SVGs have different aspect
+   ratios (the fox is wide, the shield is tall). */
+.wallet-button__logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.wallet-button__label {
+  flex: 1;
+  font-weight: 500;
+}
+
+.wallet-button__status {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* The wallet is not installed: this is a link to the download page, so it is styled as
+   secondary rather than as a primary action. */
+.wallet-button--missing .wallet-button__label {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.wallet-button--missing .wallet-button__logo {
+  /* Dimmed so the two installed/not-installed states differ by more than the text. */
+  opacity: 0.45;
 }
 
 .login__note {
@@ -40,16 +114,12 @@
   color: var(--color-text-secondary);
 }
 
-/* Shown when MetaMask is not installed at all. */
+/* Shown when neither wallet is installed. */
 .login__missing {
+  margin-top: var(--space-3);
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
-}
-
-.login__missing a {
-  display: inline-block;
-  margin-top: var(--space-2);
-  font-weight: 500;
+  text-align: left;
 }
 
 /* Login failures: a wallet the user cancelled, a signature that did not verify. */

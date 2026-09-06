@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import ProfileDialog from '../profile/ProfileDialog'
 import { useAuth } from '../../context/AuthContext'
 import './Layout.css'
 
@@ -30,6 +31,7 @@ const NAV_BY_ROLE = {
     { to: '/holder/credentials', label: 'Credentials' },
     { to: '/holder/access', label: 'Access' },
     { to: '/holder/activity', label: 'Activity' },
+    { to: '/profile', label: 'Profile' },
   ],
   ISSUER: [
     { to: '/issuer', label: 'Dashboard', end: true },
@@ -37,17 +39,38 @@ const NAV_BY_ROLE = {
     { to: '/issuer/issue', label: 'Issue Credential' },
     { to: '/issuer/credentials', label: 'Credentials' },
     { to: '/issuer/activity', label: 'Activity' },
+    { to: '/profile', label: 'Profile' },
   ],
   VERIFIER: [
     { to: '/verifier', label: 'Dashboard', end: true },
     { to: '/verifier/verify', label: 'Verify Identity' },
     { to: '/verifier/history', label: 'Verification History' },
     { to: '/verifier/activity', label: 'Activity' },
+    { to: '/profile', label: 'Profile' },
   ],
 }
 
 export default function Layout() {
   const { user, disconnect } = useAuth()
+
+  /**
+   * Does this user still need to tell us who they are?
+   *
+   * WHY IS THE CHECK HERE, IN THE LAYOUT?
+   *   Because the Layout wraps every signed-in page. Putting the check in one place means
+   *   the dialog appears no matter which URL the user lands on — including a bookmark
+   *   straight to /issuer/issue — without repeating the same guard in a dozen components.
+   *
+   * WHY NOT A REDIRECT TO A SEPARATE PAGE?
+   *   A dialog over the dimmed application says "one thing is missing, then you are in".
+   *   A full-page redirect reads as another gate, like the pending-approval screen, when
+   *   the account has in fact already been approved.
+   *
+   * An UNASSIGNED wallet is excluded on purpose: it never reaches the Layout (App.jsx sends
+   * it to /pending), and we could not build the form anyway, because the role is what
+   * decides which questions to ask.
+   */
+  const needsProfile = Boolean(user) && user.role !== 'UNASSIGNED' && !user.profile_completed
 
   // On a phone the sidebar is hidden until the menu button is pressed. This state remembers
   // whether it is currently open.
@@ -77,6 +100,14 @@ export default function Layout() {
           {user && (
             <>
               <span className="topbar__role">{user.role}</span>
+              {/* The name is shown ALONGSIDE the address, never instead of it. The address is
+                  what the blockchain acts on, so hiding it would leave the user unable to
+                  confirm which account is about to sign a transaction. */}
+              {user.display_name && (
+                <span className="topbar__name" title={user.display_name}>
+                  {user.display_name}
+                </span>
+              )}
               <code className="topbar__address" title={user.wallet_address}>
                 {user.short_address}
               </code>
@@ -126,6 +157,11 @@ export default function Layout() {
           </div>
         </main>
       </div>
+
+      {/* Rendered last so it sits above everything. It disappears by itself: saving the
+          profile updates the user in context, `needsProfile` becomes false, and this line
+          stops rendering on the next pass. */}
+      {needsProfile && <ProfileDialog mode="setup" />}
     </div>
   )
 }

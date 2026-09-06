@@ -6,6 +6,7 @@ import { homeFor } from './lib/routes'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import PendingRole from './pages/PendingRole'
+import Profile from './pages/Profile'
 
 import HolderDashboard from './pages/holder/HolderDashboard'
 import HolderIdentity from './pages/holder/HolderIdentity'
@@ -64,6 +65,11 @@ function RequireAuth({ children, role }) {
   // UNASSIGNED user is covered by homeFor() too, which routes them to /pending.
   if (role && user.role !== role) return <Navigate to={homeFor(user.role)} replace />
 
+  // The routes that are shared by all three roles pass no `role`, so the check above never
+  // fires for them. A wallet with no role must still be kept out: there is no sidebar to
+  // show it and no profile form to build, because the role is what decides the questions.
+  if (user.role === 'UNASSIGNED') return <Navigate to="/pending" replace />
+
   return children
 }
 
@@ -99,6 +105,14 @@ export default function App() {
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<Login />} />
           <Route path="/pending" element={<PendingRoute />} />
+
+          {/* ---- Shared by every role ----
+              RequireAuth is used WITHOUT a role here, because the profile page belongs to
+              all three. Giving each role its own /profile route would not work: they would
+              all claim the same path and only the first could ever match. */}
+          <Route element={<RequireAuth><Layout /></RequireAuth>}>
+            <Route path="/profile" element={<Profile />} />
+          </Route>
 
           {/* ---- Holder ---- */}
           <Route

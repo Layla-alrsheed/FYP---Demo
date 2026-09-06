@@ -54,13 +54,31 @@ class UserSerializer(serializers.ModelSerializer):
     """
 
     short_address = serializers.CharField(read_only=True)
+    # "Government" / "Company" — the readable label, computed by the model so the mapping
+    # from the stored code lives in one place and not in JavaScript.
+    organization_type_label = serializers.CharField(read_only=True)
 
     class Meta:
         model = User
-        # Only these five fields ever leave the server. Note what is absent: `password`,
+        # Only these fields ever leave the server. Note what is absent: `password`,
         # `is_superuser`, and the permission tables. They are not needed by the UI, so they
         # are not exposed.
-        fields = ["id", "wallet_address", "short_address", "role", "display_name"]
+        #
+        # `profile_completed` is here because the frontend needs it on every page load to
+        # decide whether to open the "tell us who you are" dialog.
+        fields = [
+            "id",
+            "wallet_address",
+            "short_address",
+            "role",
+            "display_name",
+            "first_name",
+            "last_name",
+            "organization_name",
+            "organization_type",
+            "organization_type_label",
+            "profile_completed",
+        ]
         read_only_fields = fields
 
 
@@ -95,3 +113,89 @@ class LoginSerializer(serializers.Serializer):
         if not value.startswith("0x"):
             value = "0x" + value
         return value
+
+
+class ProfileSerializer(serializers.Serializer):
+    """Validates the name a user submits after their role has been assigned.
+
+    WHY IS THIS NOT A ModelSerializer?
+        Because the rules are not per-field, they are per-ROLE. A Holder must send a first
+        and last name; an Issuer or Verifier must send an institution name and a type. A
+        ModelSerializer would have to mark all four optional and then check the combination
+        anyway, so writing the four fields out here is both shorter and clearer.
+
+    WHY VALIDATE ON THE SERVER AT ALL, WHEN THE DIALOG ALREADY REQUIRES THE FIELDS?
+        The dialog is JavaScript running on the user's own machine, and anything there can
+        be edited or skipped. The browser decides what is CONVENIENT; the server decides
+        what is ALLOWED. This is the same principle as RequireAuth in the frontend versus
+        the JWT check in Django.
+    """
+
+    first_name = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    organization_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    organization_type = serializers.ChoiceField(
+        choices=User.OrganizationType.choices,
+        required=False,
+        allow_blank=True,
+    )
+
+    def __init__(self, *args, **kwargs):
+        # The role is passed in by the view, because the correct rules cannot be known
+        # without it. Storing it here keeps validate() readable.
+        self.role = kwargs.pop("role", None)
+        super().__init__(*args, **kwargs)
+
+    def validate(self, attrs):
+        """Check the combination of fields, not each one on its own.
+
+        DRF calls this after the individual fields have passed. `attrs` holds only the
+        fields that were actually sent, so each one is read with .get() and a default.
+        """
+        if self.role == User.Role.HOLDER:
+            first_name = attrs.get("first_name", "").strip()
+            last_name = attrs.get("last_name", "").strip()
+
+            # Two separate messages rather than one combined one: DRF returns errors keyed by
+            # field, and the dialog shows each message under the box it belongs to.
+            errors = {}
+            if not first_name:
+                errors["first_name"] = "Enter your first name."
+            if not last_name:
+                errors["last_name"] = "Enter your last name."
+            if errors:
+                raise serializers.ValidationError(errors)
+
+            attrs["first_name"] = first_name
+            attrs["last_name"] = last_name
+            # An organization has no meaning for a person, so any value sent for those
+            # fields is discarded rather than stored. A modified frontend cannot use this
+            # endpoint to make a Holder look like a ministry.
+            attrs["organization_name"] = ""
+            attrs["organization_type"] = ""
+
+        elif self.role in (User.Role.ISSUER, User.Role.VERIFIER):
+            organization_name = attrs.get("organization_name", "").strip()
+            organization_type = attrs.get("organization_type", "").strip()
+
+            errors = {}
+            if not organization_name:
+                errors["organization_name"] = "Enter the name of your institution."
+            if not organization_type:
+                errors["organization_type"] = "Choose Government or Company."
+            if errors:
+                raise serializers.ValidationError(errors)
+
+            attrs["organization_name"] = organization_name
+            attrs["organization_type"] = organization_type
+            attrs["first_name"] = ""
+            attrs["last_name"] = ""
+
+        else:
+            # UNASSIGNED. There is nothing to fill in yet, because we do not know which
+            # questions to ask — the administrator has not decided what this wallet is.
+            raise serializers.ValidationError(
+                "A role must be assigned by an administrator before you can complete your profile."
+            )
+
+        return attrs

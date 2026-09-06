@@ -178,9 +178,19 @@ fails the view never runs — `IsAuthenticated` returns `401` first.
   "wallet_address": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
   "short_address": "0x7099...79c8",
   "role": "HOLDER",
-  "display_name": ""
+  "display_name": "Sara Ahmed",
+  "first_name": "Sara",
+  "last_name": "Ahmed",
+  "organization_name": "",
+  "organization_type": "",
+  "organization_type_label": "",
+  "profile_completed": true
 }
 ```
+
+`profile_completed` is what the frontend checks to decide whether to open the profile dialog.
+For an Issuer or a Verifier the organization fields are filled in and the name fields are
+blank; for a Holder it is the other way round.
 
 **Errors**
 
@@ -193,6 +203,60 @@ Because the saved copy goes stale. Roles are assigned by an administrator, so a 
 signed in as `UNASSIGNED` and was then approved would otherwise stay stuck on the "pending
 approval" screen until their token expired. This call also validates the saved token: a
 `401` here signs the user out cleanly instead of letting every later request fail.
+
+---
+
+### `PUT /api/auth/profile/`
+
+**Purpose.** Save the user's name (Holder) or institution (Issuer / Verifier), after an
+administrator has assigned their role.
+
+**Auth required.** Yes.
+**Role required.** Any assigned role. An `UNASSIGNED` wallet is rejected.
+
+**Request — Holder**
+
+```json
+{ "first_name": "Sara", "last_name": "Ahmed" }
+```
+
+**Request — Issuer or Verifier**
+
+```json
+{ "organization_name": "Ministry of Health", "organization_type": "GOVERNMENT" }
+```
+
+`organization_type` is one of `GOVERNMENT` or `COMPANY`.
+
+**Backend processing.** `ProfileSerializer` is constructed with the role taken from
+`request.user` — never from the request body — and applies the rules for that role. Fields
+belonging to the other kind of account are blanked rather than stored, so a Holder cannot use
+this endpoint to give itself an institution. On success `profile_completed` is set and
+`User.save()` rebuilds `display_name` from the fields, which is why no screen ever has to
+assemble a name itself.
+
+**Response `200`** — the full user object, exactly as `GET /api/auth/me/` returns it.
+
+**Errors**
+
+| Status | Cause |
+| --- | --- |
+| `400` | A required field for this role is missing, or the wallet has no role yet |
+| `401` | The token is missing, expired, or has been tampered with |
+
+A `400` carries a per-field breakdown so the dialog can put each message under the right box:
+
+```json
+{
+  "message": "Please check the details you entered.",
+  "errors": { "last_name": ["Enter your last name."] }
+}
+```
+
+**Why `PUT` and not `POST`?** Because it means "make the profile look like this". Sending the
+same body twice leaves the account in exactly the same state, which is what makes it safe to
+retry — and it means the same endpoint serves both the first-time dialog and a later
+correction, rather than needing two.
 
 ---
 
@@ -696,6 +760,7 @@ final testing and demonstration preparation — no new endpoints are planned.
 | `GET` | `/api/auth/nonce/` | — | — |
 | `POST` | `/api/auth/login/` | — | — |
 | `GET` | `/api/auth/me/` | ✓ | any |
+| `PUT` | `/api/auth/profile/` | ✓ | any assigned |
 | `GET` | `/api/blockchain/status/` | ✓ | any |
 | `GET` | `/api/ipfs/status/` | ✓ | any |
 | `POST` | `/api/identities/prepare/` | ✓ | HOLDER |

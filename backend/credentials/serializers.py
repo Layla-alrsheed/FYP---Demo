@@ -106,6 +106,10 @@ class CredentialSerializer(serializers.ModelSerializer):
 
     holder_address = serializers.CharField(source="holder.wallet_address", read_only=True)
     holder_short = serializers.CharField(source="holder.short_address", read_only=True)
+    # The holder's name, so the issuer's own credential list reads "Sara Ahmed" rather than
+    # a wall of addresses. Blank until that holder has completed their profile, which is why
+    # every template that uses it falls back to the short address.
+    holder_name = serializers.CharField(source="holder.display_name", read_only=True)
     issuer_address = serializers.CharField(source="issuer.wallet_address", read_only=True)
 
     # The status shown is the CHAIN's, not the stored column's. An issuer revokes by sending
@@ -114,6 +118,7 @@ class CredentialSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     issuer_short = serializers.CharField(source="issuer.short_address", read_only=True)
     issuer_name = serializers.CharField(source="issuer.display_name", read_only=True)
+    issuer_type = serializers.CharField(source="issuer.organization_type_label", read_only=True)
 
     class Meta:
         model = Credential
@@ -125,9 +130,11 @@ class CredentialSerializer(serializers.ModelSerializer):
             "issued_at",
             "holder_address",
             "holder_short",
+            "holder_name",
             "issuer_address",
             "issuer_short",
             "issuer_name",
+            "issuer_type",
             "credential_hash",
             "ipfs_cid",
             "blockchain_tx_hash",
@@ -159,6 +166,7 @@ class VerifierSummarySerializer(serializers.Serializer):
     wallet_address = serializers.CharField(read_only=True)
     short_address = serializers.CharField(read_only=True)
     display_name = serializers.CharField(read_only=True)
+    organization_type_label = serializers.CharField(read_only=True)
 
 
 class ConfirmGrantSerializer(serializers.Serializer):
@@ -190,6 +198,9 @@ class AccessGrantSerializer(serializers.ModelSerializer):
     verifier_address = serializers.CharField(source="verifier.wallet_address", read_only=True)
     verifier_short = serializers.CharField(source="verifier.short_address", read_only=True)
     verifier_name = serializers.CharField(source="verifier.display_name", read_only=True)
+    verifier_type = serializers.CharField(
+        source="verifier.organization_type_label", read_only=True
+    )
 
     # Computed by the model, so the UI and the admin can never disagree about what
     # "Active", "Expired" or "Revoked" means.
@@ -203,6 +214,7 @@ class AccessGrantSerializer(serializers.ModelSerializer):
             "verifier_address",
             "verifier_short",
             "verifier_name",
+            "verifier_type",
             "status",
             "is_active",
             "expires_at",

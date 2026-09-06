@@ -90,6 +90,9 @@ export default function VerifierHistory() {
                   return (
                     <tr key={record.id}>
                       <td>
+                        {record.holder_name && (
+                          <div className="cell-name">{record.holder_name}</div>
+                        )}
                         <HashDisplay value={record.holder_address} label="holder address" chars={6} />
                       </td>
                       <td>{record.credential_type || '—'}</td>

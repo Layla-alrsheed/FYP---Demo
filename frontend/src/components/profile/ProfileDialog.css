@@ -1,0 +1,83 @@
+/* ProfileDialog — the "tell us who you are" form.
+
+   It is styled separately from Modal.css because it behaves differently: the setup dialog
+   cannot be dismissed, so its overlay must NOT respond to a click, and it has no close
+   affordance in the corner. Sharing one stylesheet would mean one of the two dialogs
+   carrying rules that do not apply to it. */
+
+.profile-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgba(26, 29, 33, 0.5);
+  /* Scrolls the dialog rather than the page behind it on a short screen. */
+  overflow-y: auto;
+}
+
+.profile-dialog {
+  width: 100%;
+  max-width: 420px;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.profile-dialog__header {
+  padding: var(--space-5) var(--space-5) 0;
+}
+
+.profile-dialog__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.profile-dialog__intro {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.profile-dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+/* The wallet address this profile belongs to. Secondary text: it is context, not a field. */
+.profile-dialog__wallet {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.profile-dialog__error {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-radius: var(--radius-md);
+}
+
+.profile-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* On a 375px phone the buttons take the full width and stack, so neither is a small target
+   in a corner. Save comes first in the visual order because it is the primary action. */
+@media (max-width: 480px) {
+  .profile-dialog__actions {
+    flex-direction: column-reverse;
+  }
+
+  .profile-dialog__actions .btn {
+    width: 100%;
+  }
+}
