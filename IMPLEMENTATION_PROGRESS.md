@@ -13,7 +13,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 6 | IPFS integration | [x] |
 | 7 | Identity registration (Flow A) | [x] |
 | 8 | Credential issuance (Flow B) | [x] |
-| 9 | Grant access (Flow C) | [ ] |
+| 9 | Grant access (Flow C) | [x] |
 | 10 | Verification (Flow D) | [ ] |
 | 11 | Revocation (Flow E) | [ ] |
 | 12 | Audit log | [ ] |
@@ -568,3 +568,71 @@ the demo is broken until those steps are repeated.
    *address*; the name is a convenience for the UI — worth stating plainly in the report.
 
 **Next step.** Phase 9 — granting a verifier time-limited access (Flow C).
+
+---
+
+## Phase 9 — Grant access, Flow C `[x]`
+
+**Objective.** A holder grants a chosen verifier time-limited permission to verify their
+identity, recorded on-chain.
+
+**Why this is the centre of the project.** Everything before it proved what an identity *is*.
+This is where the **user** — not an institution, not our server — decides who may see it. The
+contract stores permissions as `accessExpiry[msg.sender][verifier]`, so because the holder is
+always `msg.sender`, granting access to *someone else's* identity cannot be expressed at all.
+Not by an administrator, not by anyone holding our database. It is unrepresentable, not merely
+forbidden.
+
+**Why access carries an expiry rather than a true/false flag.** Permission lapses on its own
+even if the holder forgets to revoke it — the "selective, time-bounded disclosure" of Chapter 3.
+A forgotten grant is therefore safe by construction.
+
+**Files created.** `credentials/access.py`, plus access serializers, views and routes; a
+rewritten `HolderAccess.jsx`; and `HolderDashboard.jsx` now showing real credential and
+active-grant counts.
+
+**The design decision worth defending: Django never receives the duration.** The holder picks
+one in the UI and MetaMask sends it to the contract, but Django reads the resulting expiry from
+the contract's own `AccessGranted` event. If we accepted a duration back from the browser, a
+modified frontend could report "1 day" while the chain recorded ten years — and the Access page
+would display a comforting lie. `ConfirmGrantSerializer` deliberately has no duration field.
+
+**Tests.** **166 backend tests pass** (up from 142). The 24 new ones prove the claim rather
+than just exercising the endpoint: a verifier cannot grant (they could otherwise award
+themselves access to anyone); an **issuer** cannot grant, so issuing a credential confers no
+power over the holder's data; grants do not leak between holders; a grant applies to exactly
+one verifier and no other (selective disclosure); another wallet's grant transaction cannot be
+claimed; a transaction that is not a grant is rejected because it carries no `AccessGranted`
+event; the stored expiry equals the block timestamp plus the duration exactly; and access
+**expires on its own** on the real chain, verified by advancing Ganache's clock.
+
+**Gate — met, verified in a real browser.**
+
+```
+transaction states: Waiting for your wallet -> Confirming -> Confirmed
+  (no "Preparing document" step, correctly - granting moves no document)
+
+Access page:  Company B | ✓ Active | 15 Sept 2026        "1 active of 1"
+database expiry   2026-09-15 10:18:20+00:00
+on-chain expiry   2026-09-15 10:18:20+00:00   identical
+hasAccess(holder, verifier)        True
+hasAccess(holder, someone else)    False      <- selective disclosure
+audit log: ACCESS_GRANTED
+```
+
+**Test bug found and fixed.** `test_the_expiry_comes_from_the_contract` compared the stored
+expiry against wall-clock time and failed with 48 hours instead of 24. The cause is that
+`evm_increaseTime` shifts a Ganache chain's clock **permanently**, so a test that advanced time
+left the chain ahead of real time for every later test — making the result depend on execution
+order. Fixed by comparing against the transaction's own block timestamp, which is both
+order-independent and the more honest assertion: the contract computed
+`block.timestamp + duration`, so that is exactly the arithmetic worth verifying.
+
+**Known issues.**
+1. Revoking is Phase 11. The Access page shows a "Revoked" status because the model already
+   supports it, but there is no revoke button yet.
+2. The verifier's display name lives in Django only, not on-chain — the address is what the
+   contract knows, and the name is a UI convenience.
+
+**Next step.** Phase 10 — verification (Flow D), where the access check, the hash comparison
+and the signature check finally come together.

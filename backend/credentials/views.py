@@ -6,6 +6,10 @@ Credential endpoints — Flow B.
     POST /api/credentials/issue/     verify the transaction and signature, then save
     GET  /api/credentials/           the signed-in holder's credentials
     GET  /api/credentials/issued/    what the signed-in issuer has issued
+
+    GET  /api/credentials/verifiers/ verifiers a holder can grant access to
+    GET  /api/credentials/access/    the holder's access grants
+    POST /api/credentials/access/    record a grant after MetaMask confirms it
 """
 
 import logging
@@ -18,11 +22,15 @@ from rest_framework.response import Response
 from accounts.permissions import IsHolder, IsIssuer
 from ipfs.exceptions import IPFSError
 
+from .access import AccessError, confirm_grant, get_grants_for_holder, get_verifiers
 from .serializers import (
+    AccessGrantSerializer,
+    ConfirmGrantSerializer,
     ConfirmIssuanceSerializer,
     CredentialSerializer,
     HolderSummarySerializer,
     PrepareCredentialSerializer,
+    VerifierSummarySerializer,
 )
 from .services import (
     IssuanceError,
@@ -177,3 +185,61 @@ def _first_error(serializer):
         if isinstance(messages, list) and messages:
             return str(messages[0])
     return "The information sent was not valid."
+
+
+# ---------------------------------------------------------------------------------------
+# Access control — Flow C (Phase 9)
+# ---------------------------------------------------------------------------------------
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsHolder])
+def verifiers_view(request):
+    """Verifiers the holder can grant access to.
+
+    Auth      required   Role  HOLDER
+    Response  200 { "verifiers": [ { wallet_address, short_address, display_name } ] }
+
+    Only addresses and display names — a holder does not need, and does not get, anything
+    else about a verifier.
+    """
+    return Response({"verifiers": VerifierSummarySerializer(get_verifiers(), many=True).data})
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, IsHolder])
+def access_view(request):
+    """List the holder's access grants, or record a new one.
+
+    GET   200 { "grants": [...] }
+    POST  { verifier_address, transaction_hash }  ->  201 the grant
+          400 any check failed
+
+    WHY IS THERE NO `duration` FIELD ON THE POST?
+        Because Django reads the expiry from the contract's own AccessGranted event. The
+        holder picks a duration in the UI and MetaMask sends it to the contract, but if we
+        accepted that number back from the browser, a modified frontend could tell us "1 day"
+        while the chain recorded ten years — and the Access page would display a comforting
+        lie. The contract's word is the only one worth recording.
+    """
+    if request.method == "GET":
+        grants = get_grants_for_holder(request.user)
+        return Response({"grants": AccessGrantSerializer(grants, many=True).data})
+
+    serializer = ConfirmGrantSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(
+            {"message": _first_error(serializer), "errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        grant = confirm_grant(
+            holder=request.user,
+            verifier_address=serializer.validated_data["verifier_address"],
+            transaction_hash=serializer.validated_data["transaction_hash"],
+        )
+    except AccessError as error:
+        logger.warning("Grant refused for %s: %s", request.user.wallet_address, error.detail)
+        return Response({"message": error.message}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response(AccessGrantSerializer(grant).data, status=status.HTTP_201_CREATED)

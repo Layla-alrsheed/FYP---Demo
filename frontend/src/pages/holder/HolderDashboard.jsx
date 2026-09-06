@@ -10,20 +10,21 @@ import { useAuth } from '../../context/AuthContext'
  * HolderDashboard — a summary of the Holder's identity, credentials and access grants.
  *
  * WHAT DATA DOES IT USE?
- *       GET /api/identities/me/     identity status            (Phase 7 — live now)
- *       GET /api/credentials/       credential count           (Phase 8)
- *       GET /api/credentials/access/  active grants            (Phase 9)
+ *       GET /api/identities/me/       identity status
+ *       GET /api/credentials/         credential count
+ *       GET /api/credentials/access/  active access grants
  *
  * THE RULE THIS PAGE FOLLOWS
  *   Every number shown comes from real system data. The UI brief forbids inventing
- *   statistics or adding charts to make a dashboard look busy. The credential and access
- *   tiles are therefore ABSENT until Phases 8 and 9 provide them — showing "0" for something
- *   we cannot yet count would be presenting a guess as a fact.
+ *   statistics or adding charts to make a dashboard look busy — so each tile below is
+ *   backed by the same query the corresponding page uses.
  */
 export default function HolderDashboard() {
   const { token } = useAuth()
 
   const [identity, setIdentity] = useState(null)
+  const [credentialCount, setCredentialCount] = useState(0)
+  const [activeGrants, setActiveGrants] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -32,8 +33,17 @@ export default function HolderDashboard() {
     setError(null)
 
     try {
-      const data = await api.get('/identities/me/', token)
-      setIdentity(data.identity)
+      // Three independent requests, so they run at the same time rather than in sequence.
+      const [identityData, credentialData, accessData] = await Promise.all([
+        api.get('/identities/me/', token),
+        api.get('/credentials/', token),
+        api.get('/credentials/access/', token),
+      ])
+      setIdentity(identityData.identity)
+      setCredentialCount(credentialData.credentials.length)
+      // Only grants that are neither revoked nor expired count as "active". `is_active` is
+      // computed by the model, so this figure agrees with the Access page exactly.
+      setActiveGrants(accessData.grants.filter((grant) => grant.is_active).length)
     } catch (caught) {
       setError(caught.message || 'Unable to load your dashboard.')
     } finally {
@@ -90,13 +100,14 @@ export default function HolderDashboard() {
         </div>
 
         {registered && (
-          <StatTile
-            label="Document"
-            value={identity.document_type || 'Document'}
-            hint={`Registered ${new Date(identity.created_at).toLocaleDateString('en-GB', {
-              day: '2-digit', month: 'short', year: 'numeric',
-            })}`}
-          />
+          <>
+            <StatTile label="Credentials" value={credentialCount} />
+            <StatTile
+              label="Active access grants"
+              value={activeGrants}
+              hint={activeGrants === 0 ? 'Nobody can verify your identity.' : undefined}
+            />
+          </>
         )}
       </div>
 

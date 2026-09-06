@@ -4,7 +4,7 @@ import re
 
 from rest_framework import serializers
 
-from .models import Credential
+from .models import AccessGrant, Credential
 
 SHA256_PATTERN = re.compile(r"^(0x)?[a-fA-F0-9]{64}$")
 TX_HASH_PATTERN = re.compile(r"^(0x)?[a-fA-F0-9]{64}$")
@@ -122,5 +122,69 @@ class CredentialSerializer(serializers.ModelSerializer):
             "credential_hash",
             "ipfs_cid",
             "blockchain_tx_hash",
+        ]
+        read_only_fields = fields
+
+
+# ---------------------------------------------------------------------------------------
+# Access control (Phase 9)
+# ---------------------------------------------------------------------------------------
+
+class VerifierSummarySerializer(serializers.Serializer):
+    """A verifier, for the holder's "grant access to" list."""
+
+    wallet_address = serializers.CharField(read_only=True)
+    short_address = serializers.CharField(read_only=True)
+    display_name = serializers.CharField(read_only=True)
+
+
+class ConfirmGrantSerializer(serializers.Serializer):
+    """The browser reporting a completed grant transaction.
+
+    Note what is NOT here: the duration. The holder chooses one in the UI and MetaMask sends
+    it to the contract, but Django reads the resulting expiry from the contract's own
+    AccessGranted event. Accepting a duration from the browser would let a modified frontend
+    tell us "1 day" while the chain recorded ten years.
+    """
+
+    verifier_address = serializers.CharField(max_length=42)
+    transaction_hash = serializers.CharField(max_length=66)
+
+    def validate_verifier_address(self, value):
+        if not WALLET_PATTERN.match(value):
+            raise serializers.ValidationError("That is not a valid wallet address.")
+        return value.lower()
+
+    def validate_transaction_hash(self, value):
+        if not TX_HASH_PATTERN.match(value):
+            raise serializers.ValidationError("That is not a valid transaction hash.")
+        return f"0x{value.removeprefix('0x').lower()}"
+
+
+class AccessGrantSerializer(serializers.ModelSerializer):
+    """An access grant as shown on the holder's Access page."""
+
+    verifier_address = serializers.CharField(source="verifier.wallet_address", read_only=True)
+    verifier_short = serializers.CharField(source="verifier.short_address", read_only=True)
+    verifier_name = serializers.CharField(source="verifier.display_name", read_only=True)
+
+    # Computed by the model, so the UI and the admin can never disagree about what
+    # "Active", "Expired" or "Revoked" means.
+    status = serializers.CharField(source="display_status", read_only=True)
+    is_active = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = AccessGrant
+        fields = [
+            "id",
+            "verifier_address",
+            "verifier_short",
+            "verifier_name",
+            "status",
+            "is_active",
+            "expires_at",
+            "revoked",
+            "blockchain_tx_hash",
+            "created_at",
         ]
         read_only_fields = fields

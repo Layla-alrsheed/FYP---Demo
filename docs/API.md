@@ -433,6 +433,68 @@ no number on screen is invented.
 
 ---
 
+## Access control — Flow C (Phase 9)
+
+```
+contract.grantAccess(verifier, durationSeconds)   MetaMask; the holder approves
+POST /api/credentials/access/                     Django verifies on-chain, then records it
+```
+
+### `GET /api/credentials/verifiers/`
+
+**Purpose.** Verifiers the holder can grant access to.
+**Auth.** Required. **Role.** HOLDER.
+
+**Response `200`** — `{ "verifiers": [ { wallet_address, short_address, display_name } ] }`
+
+Only addresses and display names. A holder does not need, and does not get, anything else
+about a verifier.
+
+---
+
+### `GET /api/credentials/access/`
+
+**Purpose.** The holder's access grants.
+**Auth.** Required. **Role.** HOLDER.
+
+**Response `200`** — `{ "grants": [ { verifier_address, verifier_name, status, is_active,
+expires_at, revoked, blockchain_tx_hash, created_at } ] }`
+
+`status` is `Active`, `Expired` or `Revoked`, computed by the model so the UI and the Django
+admin can never disagree about what those words mean. The endpoint takes no holder parameter,
+so asking whose identity someone else has shared cannot be expressed.
+
+---
+
+### `POST /api/credentials/access/`
+
+**Purpose.** Record a grant after MetaMask has confirmed it.
+**Auth.** Required. **Role.** HOLDER.
+
+```json
+{ "verifier_address": "0x90f7…b906", "transaction_hash": "0xc666…6911" }
+```
+
+**Note what is absent: there is no `duration` field.** Django reads the expiry from the
+contract's own `AccessGranted` event instead. Accepting a duration from the browser would let
+a modified frontend claim "1 day" while the chain recorded ten years.
+
+**Four checks, none of which trusts the browser:**
+
+1. The transaction was mined **and succeeded**.
+2. It was sent **from this holder's wallet** — transactions are public, so otherwise anyone
+   could submit someone else's grant as their own.
+3. The contract's `AccessGranted` **event** confirms the holder, the verifier, and the expiry.
+4. `hasAccess()` confirms the permission is actually **live** on-chain.
+
+Re-granting to the same verifier updates the existing row rather than adding a duplicate,
+because the contract overwrites the expiry.
+
+**Response `201`** — the grant. **Errors:** `400` any check failed, the target is not a
+verifier, or the holder has no registered identity; `403` wrong role.
+
+---
+
 ## Endpoints added in later phases
 
 | Endpoint | Phase |

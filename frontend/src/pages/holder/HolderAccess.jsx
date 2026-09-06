@@ -1,44 +1,196 @@
+import { useEffect, useState } from 'react'
+import { api, ApiError } from '../../api/client'
 import Button from '../../components/ui/Button'
-import { Card, PageHeader } from '../../components/ui/Card'
-import { EmptyState } from '../../components/ui/States'
+import { Card, DataRow, PageHeader } from '../../components/ui/Card'
+import { Select } from '../../components/ui/Field'
+import HashDisplay from '../../components/ui/HashDisplay'
+import Modal from '../../components/ui/Modal'
+import StatusBadge from '../../components/ui/StatusBadge'
+import { EmptyState, ErrorMessage, LoadingState } from '../../components/ui/States'
+import TransactionStatus from '../../components/ui/TransactionStatus'
+import { useAuth } from '../../context/AuthContext'
+import { describeContractError, getContract } from '../../lib/contract'
+import { formatDate } from '../../lib/format'
+import { WalletError } from '../../lib/wallet'
 
 /**
- * HolderAccess — who can currently verify this Holder's identity.
+ * HolderAccess — who can currently verify this Holder's identity (Flow C).
  *
- * WHY IS THIS THE MOST IMPORTANT PAGE FOR THE HOLDER?
+ * WHY THIS IS THE MOST IMPORTANT PAGE IN THE APPLICATION
  *   The whole argument of the project is that the USER controls their identity, not an
  *   institution. This page is where that control actually lives. Opening it must answer one
- *   question immediately:
+ *   question immediately — "who has access to my identity right now?" — and let the holder
+ *   take that access away.
  *
- *       "Who has access to my identity right now?"
+ * THE FLOW
  *
- *   And it must let the user take that access away in one click.
+ *     Holder picks a verifier and a duration
+ *              |
+ *     confirmation dialog — this is a permanent, irreversible transaction
+ *              |
+ *     contract.grantAccess(verifier, durationSeconds)   MetaMask; the holder approves
+ *              |
+ *     POST /api/credentials/access/   Django verifies on-chain, then records it
  *
- * FLOWS THAT START HERE
- *   Flow C (grant):  choose a verifier and a duration → confirm → MetaMask → on-chain
- *   Flow E (revoke): choose a verifier → confirm → MetaMask → on-chain
- *
- *   Both are blockchain transactions, so both get a confirmation dialog first and a visible
- *   transaction state afterwards. The UI brief is clear that we must never pretend a
- *   transaction is instant.
- *
- * DATA (from Phase 9)
- *       GET  /api/credentials/access/   → the list below
- *       POST /api/credentials/access/   → records a grant after MetaMask confirms
+ * WHY DOES DJANGO NOT RECEIVE THE DURATION?
+ *   Because it reads the resulting expiry from the contract's own AccessGranted event. If
+ *   Django accepted a duration from the browser, a modified frontend could claim "1 day"
+ *   while the chain recorded ten years — and this page would show a comforting lie. The
+ *   contract's word is the only one worth recording.
  */
+
+// Fixed durations rather than a free-text field: this is the "time-bounded disclosure"
+// principle made concrete, and it stops someone accidentally granting a permission that
+// outlives their interest in the verifier.
+const DURATIONS = [
+  { value: '1', label: '1 day' },
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+]
+
+const SECONDS_PER_DAY = 24 * 60 * 60
+
 export default function HolderAccess() {
-  const grants = []   // replaced by real data in Phase 9
+  const { token } = useAuth()
+
+  const [grants, setGrants] = useState([])
+  const [verifiers, setVerifiers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+
+  const [showForm, setShowForm] = useState(false)
+  const [verifierAddress, setVerifierAddress] = useState('')
+  const [durationDays, setDurationDays] = useState('7')
+  const [showConfirm, setShowConfirm] = useState(false)
+
+  const [txStatus, setTxStatus] = useState(null)
+  const [txHash, setTxHash] = useState(null)
+  const [txError, setTxError] = useState(null)
+
+  async function load() {
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      // Both requests are independent, so they run at the same time rather than one after
+      // the other — the page appears in roughly half the time.
+      const [accessData, verifierData] = await Promise.all([
+        api.get('/credentials/access/', token),
+        api.get('/credentials/verifiers/', token),
+      ])
+      setGrants(accessData.grants)
+      setVerifiers(verifierData.verifiers)
+    } catch (error) {
+      setLoadError(error.message || 'Unable to load your access permissions.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  async function handleGrant() {
+    setShowConfirm(false)
+    setShowForm(false)
+    setTxError(null)
+    setTxHash(null)
+
+    try {
+      // There is no "preparing" step here — nothing is hashed or uploaded, because granting
+      // access moves no document. It is purely a permission written to the chain.
+      setTxStatus('wallet')
+      const contract = await getContract(token)
+
+      // The contract takes a duration in SECONDS and computes the expiry itself, as
+      // block.timestamp + duration. That way the deadline is the network's arithmetic, not
+      // a timestamp the browser chose.
+      const transaction = await contract.grantAccess(
+        verifierAddress,
+        Number(durationDays) * SECONDS_PER_DAY,
+      )
+
+      setTxStatus('submitted')
+      setTxHash(transaction.hash)
+      await transaction.wait()
+
+      setTxStatus('confirming')
+      await api.post('/credentials/access/', {
+        verifier_address: verifierAddress,
+        transaction_hash: transaction.hash,
+      }, token)
+
+      setTxStatus('confirmed')
+      await load()
+    } catch (error) {
+      setTxError(
+        error instanceof ApiError || error instanceof WalletError
+          ? error.message
+          : describeContractError(error),
+      )
+      setTxStatus('failed')
+    }
+  }
+
+  function reset() {
+    setTxStatus(null)
+    setTxError(null)
+    setTxHash(null)
+    setVerifierAddress('')
+  }
+
+  const selectedVerifier = verifiers.find((v) => v.wallet_address === verifierAddress)
+  const activeCount = grants.filter((g) => g.is_active).length
 
   return (
     <>
       <PageHeader
         title="Access"
         description="Verifiers you have authorized to verify your identity."
-        action={<Button variant="primary" disabled>Grant Access</Button>}
+        action={
+          !txStatus && (
+            <Button variant="primary" onClick={() => setShowForm(true)}>
+              Grant Access
+            </Button>
+          )
+        }
       />
 
-      <Card title="Authorized verifiers">
-        {grants.length === 0 ? (
+      {txStatus && (
+        <div style={{ marginBottom: 'var(--space-4)' }}>
+          <Card>
+            <TransactionStatus
+              status={txStatus}
+              transactionHash={txHash}
+              error={txError}
+              onRetry={reset}
+            />
+            {txStatus === 'confirmed' && (
+              <div style={{ marginTop: 'var(--space-4)' }}>
+                <Button variant="secondary" onClick={reset}>Done</Button>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <Card
+        title="Authorized verifiers"
+        action={
+          grants.length > 0 && (
+            <span className="text-sm text-secondary">
+              {activeCount} active of {grants.length}
+            </span>
+          )
+        }
+      >
+        {loading ? (
+          <LoadingState message="Loading access permissions..." />
+        ) : loadError ? (
+          <ErrorMessage message={loadError} onRetry={load} />
+        ) : grants.length === 0 ? (
           <EmptyState
             title="No verifiers authorized"
             description="You have not granted access to anyone. Nobody can verify your identity until you do."
@@ -51,14 +203,106 @@ export default function HolderAccess() {
                   <th>Verifier</th>
                   <th>Access</th>
                   <th>Expires</th>
-                  <th><span className="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
-              <tbody>{/* Phase 9 renders the rows here */}</tbody>
+              <tbody>
+                {grants.map((grant) => (
+                  <tr key={grant.id}>
+                    <td>
+                      {grant.verifier_name || (
+                        <HashDisplay value={grant.verifier_address} label="verifier address" chars={6} />
+                      )}
+                    </td>
+                    <td>
+                      {/* The badge pairs a symbol and a word with the colour, so the state
+                          is never conveyed by colour alone. */}
+                      <StatusBadge status={grant.status.toLowerCase()} label={grant.status} />
+                    </td>
+                    {/* An expiry is meaningless once access has been revoked — showing a
+                        future date next to "Revoked" would be contradictory. */}
+                    <td>{grant.revoked ? '—' : formatDate(grant.expires_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         )}
       </Card>
+
+      {/* Step 1: choose who and for how long. */}
+      <Modal
+        open={showForm}
+        title="Grant Access"
+        onClose={() => setShowForm(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!verifierAddress}
+              onClick={() => setShowConfirm(true)}
+            >
+              Grant Access
+            </Button>
+          </>
+        }
+      >
+        {verifiers.length === 0 ? (
+          <p>There are no verifiers registered in the system yet.</p>
+        ) : (
+          <>
+            <Select
+              label="Verifier"
+              value={verifierAddress}
+              onChange={(event) => setVerifierAddress(event.target.value)}
+              options={[
+                { value: '', label: 'Select a verifier' },
+                // Chosen from a list, never typed: one wrong character in a 42-character
+                // address could grant access to a stranger, permanently recorded on-chain.
+                ...verifiers.map((v) => ({
+                  value: v.wallet_address,
+                  label: v.display_name ? `${v.display_name} (${v.short_address})` : v.short_address,
+                })),
+              ]}
+            />
+
+            <Select
+              label="Access duration"
+              value={durationDays}
+              onChange={(event) => setDurationDays(event.target.value)}
+              options={DURATIONS}
+            />
+          </>
+        )}
+      </Modal>
+
+      {/* Step 2: confirm. Required by the UI brief before any irreversible action, and this
+          one changes who can see the holder's identity. */}
+      <Modal
+        open={showConfirm}
+        title="Confirm access"
+        onClose={() => setShowConfirm(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowConfirm(false)}>Cancel</Button>
+            <Button variant="primary" onClick={handleGrant}>Continue</Button>
+          </>
+        }
+      >
+        <DataRow label="Verifier">
+          {selectedVerifier?.display_name || selectedVerifier?.short_address}
+        </DataRow>
+        <DataRow label="Duration">
+          {DURATIONS.find((d) => d.value === durationDays)?.label}
+        </DataRow>
+
+        <p style={{ marginTop: 'var(--space-4)' }}>
+          You are giving this verifier permission to verify your identity for{' '}
+          {DURATIONS.find((d) => d.value === durationDays)?.label}. Access ends automatically
+          when it expires, and you can revoke it sooner at any time.
+        </p>
+        <p>MetaMask will ask you to confirm the transaction.</p>
+      </Modal>
     </>
   )
 }
