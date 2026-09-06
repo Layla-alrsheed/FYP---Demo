@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { Card, PageHeader, StatTile } from '../../components/ui/Card'
 import StatusBadge from '../../components/ui/StatusBadge'
+import RecentActivity from '../../components/ui/RecentActivity'
 import { EmptyState, ErrorMessage, LoadingState } from '../../components/ui/States'
 import { useAuth } from '../../context/AuthContext'
 
@@ -121,16 +122,7 @@ export default function HolderDashboard() {
         </Card>
       )}
 
-      {registered && (
-        <Card title="Recent activity">
-          {/* Wired to GET /api/verification/activity/ in Phase 12. Until then this is an
-              honest empty state rather than invented rows. */}
-          <EmptyState
-            title="No activity yet"
-            description="Credentials you receive and access you grant will appear here."
-          />
-        </Card>
-      )}
+      {registered && <RecentActivity activityPath="/holder/activity" />}
     </>
   )
 }

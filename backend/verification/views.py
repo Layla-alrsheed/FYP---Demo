@@ -4,6 +4,7 @@ Verification endpoints — Flow D.
     GET  /api/verification/holders/   holders who have granted this verifier access
     POST /api/verification/verify/    run the verification
     GET  /api/verification/history/   what this verifier has verified before
+    GET  /api/verification/activity/  the signed-in user's activity log (any role)
 """
 
 import logging
@@ -16,11 +17,18 @@ from rest_framework.response import Response
 from accounts.permissions import IsVerifier
 
 from .serializers import (
+    ActivitySerializer,
     HolderOptionSerializer,
     VerificationRecordSerializer,
     VerifyRequestSerializer,
 )
-from .services import VerificationUnavailable, get_history, get_verifiable_holders, verify
+from .services import (
+    VerificationUnavailable,
+    get_activity,
+    get_history,
+    get_verifiable_holders,
+    verify,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -115,4 +123,38 @@ def history_view(request):
         "verifications": VerificationRecordSerializer(records, many=True).data,
         "total": records.count(),
         "verified_count": records.filter(result="VERIFIED").count(),
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def activity_view(request):
+    """The signed-in user's activity log.
+
+    Auth      required   Role  any — every role has a history worth reading
+    Query     ?limit=5   optional, for the "Recent activity" card on a dashboard
+    Response  200 { "activity": [...], "total": n }
+
+    Returns entries where the user is the actor OR the target, because both are things they
+    have a right to know about. A holder therefore sees every verification attempt made
+    against them — which is the specific complaint about centralized systems that Chapter 1
+    of the thesis raises, answered.
+
+    Each entry is described from the READER's point of view: the same event reads as "You
+    verified Ahmed" to a verifier and "Company B verified your identity" to the holder.
+    """
+    limit = request.query_params.get("limit")
+    try:
+        limit = int(limit) if limit else None
+    except ValueError:
+        limit = None
+
+    entries = get_activity(request.user, limit=limit)
+
+    return Response({
+        "activity": ActivitySerializer(
+            entries, many=True, context={"user": request.user}
+        ).data,
+        # The unlimited count, so a dashboard can say "showing 5 of 23".
+        "total": get_activity(request.user).count(),
     })

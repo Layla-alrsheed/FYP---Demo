@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import { Card, PageHeader, StatTile } from '../../components/ui/Card'
 import HashDisplay from '../../components/ui/HashDisplay'
 import StatusBadge from '../../components/ui/StatusBadge'
+import RecentActivity from '../../components/ui/RecentActivity'
 import { EmptyState, ErrorMessage, LoadingState } from '../../components/ui/States'
 import { useAuth } from '../../context/AuthContext'
 import { formatDate } from '../../lib/format'
@@ -79,6 +80,10 @@ export default function IssuerDashboard() {
       <div className="stat-grid">
         <StatTile label="Registered holders" value={data.holder_count} />
         <StatTile label="Credentials issued" value={data.issued_count} />
+      </div>
+
+      <div style={{ marginBottom: 'var(--space-4)' }}>
+        <RecentActivity activityPath="/issuer/activity" />
       </div>
 
       <Card

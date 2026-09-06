@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import { Card, PageHeader, StatTile } from '../../components/ui/Card'
 import HashDisplay from '../../components/ui/HashDisplay'
 import StatusBadge from '../../components/ui/StatusBadge'
+import RecentActivity from '../../components/ui/RecentActivity'
 import { EmptyState, ErrorMessage, LoadingState } from '../../components/ui/States'
 import { useAuth } from '../../context/AuthContext'
 import { formatDateTime } from '../../lib/format'
@@ -99,6 +100,10 @@ export default function VerifierDashboard() {
         />
         <StatTile label="Verifications performed" value={history.total} />
         <StatTile label="Successful" value={history.verified_count} />
+      </div>
+
+      <div style={{ marginBottom: 'var(--space-4)' }}>
+        <RecentActivity activityPath="/verifier/activity" />
       </div>
 
       <Card

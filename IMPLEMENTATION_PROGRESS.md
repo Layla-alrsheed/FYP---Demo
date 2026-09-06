@@ -16,7 +16,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 9 | Grant access (Flow C) | [x] |
 | 10 | Verification (Flow D) | [x] |
 | 11 | Revocation (Flow E) | [x] |
-| 12 | Audit log | [ ] |
+| 12 | Audit log | [x] |
 | 13 | Security and validation | [ ] |
 | 14 | Final testing | [ ] |
 | 15 | Demonstration preparation | [ ] |
@@ -795,5 +795,72 @@ registration and issuance show all five, access changes show four. Re-checked in
 2. Revocation is per-verifier. There is no "revoke everything" button; a holder with many
    verifiers would revoke each in turn, each costing a separate transaction.
 
-**Next step.** Phase 12 — the audit log, surfacing the activity feed that has been written
-throughout on every dashboard.
+**Next step.** Phase 12 — the audit log.
+
+---
+
+## Phase 12 — Audit log `[x]`
+
+**Objective.** Surface the activity feed that every earlier flow has been writing, on all
+three dashboards and a full page per role.
+
+**The requirement this satisfies.** Chapter 1 of the thesis criticises centralized identity
+systems because individuals "have no reliable mechanism to audit who has accessed their
+data". This phase is the answer — and the important half is not the actions the user took,
+it is **the ones taken about them**. A holder sees every verification attempt made against
+their identity: who looked, when, and what the answer was.
+
+**The design decision worth defending: an audit entry has two sides.** The feed returns rows
+where the user is the actor **or** the target, and each row is described from the reader's
+point of view. The same verification event reads:
+
+| Holder sees | Verifier sees |
+| --- | --- |
+| "Company B verified your identity — VERIFIED" | "You verified 0x7099...79c8 — VERIFIED" |
+| "You granted access to Company B" | "0x7099...79c8 granted you access" |
+| "You revoked access from Company B" | "0x7099...79c8 revoked your access" |
+
+Showing the actor's wording to the target would read as nonsense — a holder told
+"Verification result: VERIFIED" with no hint that somebody had looked at *them*. The
+description is computed server-side from `context["user"]`, so the logic lives in one place
+instead of a growing if/else in React.
+
+**Files created.** `ActivitySerializer`, `services.get_activity()`,
+`GET /api/verification/activity/`, `verification/test_activity.py`, a rewritten
+`Activity.jsx`, and a shared `RecentActivity` component used by all three dashboards.
+
+**Nothing new is recorded.** Every action has been writing `AuditLog` rows since Phase 7;
+this phase only reads them back. That is why it is short.
+
+**Tests.** **219 backend tests pass** (up from 204). The 15 new ones prove: activity does not
+leak between accounts; every role can read their own; **a holder sees verification attempts
+made against them**; all five workflows appear; the same event is worded differently for each
+side; own actions are distinguished from things done to you; a read-only verification
+correctly shows no transaction hash; `limit` shortens the list but not the `total`, so a
+dashboard can honestly say "5 of 23"; the log survives deletion of the other party; and the
+endpoint rejects writes — a log that could be edited would not be evidence.
+
+**Gate — met, verified in a real browser.** The holder's Activity page shows 15 entries
+covering all five action types:
+
+```
+06 Sept 14:42  Access granted   You granted access to Company B                    0x77e5...603b
+06 Sept 14:36  Verification     Company B verified your identity - ACCESS_DENIED   --
+06 Sept 14:33  Access revoked   You revoked access from Company B                  0x2faa...9ae6
+06 Sept 14:31  Verification     Company B verified your identity - VERIFIED        --
+06 Sept 14:00  Verification     Unauthorized Co verified your identity - ACCESS_DENIED
+```
+
+That last line is the clearest demonstration of the point: the holder is told about an
+attempt by a party they never authorized, and that it was refused.
+
+**Known issues.**
+1. The feed is not paginated. A user with thousands of entries would receive them all; the
+   `limit` parameter exists for the dashboards but the full page has no paging. Fine at
+   prototype scale, worth naming in the report.
+2. Verification attempts have no transaction hash, because verification is read-only and
+   writes nothing to the chain. The table shows an em dash, which is correct but worth
+   explaining if an examiner asks why some rows have no proof link.
+
+**Next step.** Phase 13 — a focused security review of the negative cases, most of which
+already have tests; the phase is largely about confirming coverage and closing any gaps.

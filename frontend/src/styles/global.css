@@ -153,3 +153,51 @@ fieldset {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---- Activity list -------------------------------------------------------
+   The compact form of the activity log, used on the dashboards. The full page
+   uses a table, because there the user is scanning and comparing; here they are
+   only glancing at the last few things that happened. */
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity-list__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.activity-list__item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.activity-list__item:first-child {
+  padding-top: 0;
+}
+
+.activity-list__description {
+  color: var(--color-text);
+}
+
+.activity-list__time {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  /* On a narrow screen the timestamp drops below the description rather than
+     squeezing it into a couple of words per line. */
+  .activity-list__item {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

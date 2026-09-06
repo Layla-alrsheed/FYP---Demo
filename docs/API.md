@@ -634,11 +634,57 @@ Failures are included deliberately: a rejected verification is evidence too.
 
 ---
 
+## Activity log (Phase 12)
+
+### `GET /api/verification/activity/`
+
+**Purpose.** The signed-in user's activity log.
+**Auth.** Required. **Role.** Any — every role has a history worth reading.
+
+| Query | Notes |
+| --- | --- |
+| `limit` | Optional. Shortens the list for a dashboard card; `total` stays the full count |
+
+**Response `200`**
+
+```json
+{
+  "activity": [
+    { "id": 42, "action": "VERIFICATION_ATTEMPTED",
+      "description": "Company B verified your identity - VERIFIED",
+      "actor_address": "0x90f7...b906", "is_own_action": false,
+      "transaction_hash": "", "created_at": "2026-09-06T14:31:00Z" }
+  ],
+  "total": 15
+}
+```
+
+**Returns entries where the user is the actor OR the target.** Both are things they have a
+right to know about:
+
+- *actor* — things you did: "You granted access to Company B"
+- *target* — things done to you: "Company B verified your identity - VERIFIED"
+
+The second half is the point. Chapter 1 of the thesis criticises centralized systems because
+users "have no reliable mechanism to audit who has accessed their data" — here, every
+verification attempt against a holder appears in the holder's own log, naming who made it.
+
+**`description` is written for whoever is reading it.** One verification row reads "You
+verified Ahmed" to the verifier and "Company B verified your identity" to the holder.
+`is_own_action` tells the UI which side it is showing.
+
+**`transaction_hash` is empty for verifications**, because verification is read-only and
+writes nothing to the chain. The UI shows an em dash rather than a blank.
+
+**Errors:** `401` no token. `405` for any method other than `GET` — an audit log that could
+be written through would not be evidence of anything.
+
+---
+
 ## Still to come
 
-| Endpoint | Phase | Purpose |
-| --- | --- | --- |
-| `GET /api/verification/activity/` | 12 | The shared activity feed for all three roles |
+Every endpoint the FYP requires is now implemented. Phases 13-15 are a security review,
+final testing and demonstration preparation — no new endpoints are planned.
 
 ---
 
@@ -667,6 +713,7 @@ Failures are included deliberately: a rejected verification is evidence too.
 | `GET` | `/api/verification/holders/` | ✓ | VERIFIER |
 | `POST` | `/api/verification/verify/` | ✓ | VERIFIER |
 | `GET` | `/api/verification/history/` | ✓ | VERIFIER |
+| `GET` | `/api/verification/activity/` | ✓ | any |
 
 **A pattern worth noticing across the whole API.** Wherever a user's own data is returned —
 their identity, their credentials, their grants, their history — the endpoint takes **no**

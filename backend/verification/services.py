@@ -316,3 +316,41 @@ def get_history(verifier):
         .filter(verifier=verifier)
         .select_related("holder", "credential")
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Activity log — Phase 12
+# ---------------------------------------------------------------------------------------
+
+def get_activity(user, limit=None):
+    """Every recorded action associated with this account.
+
+    WHAT "ASSOCIATED WITH" MEANS, AND WHY IT IS BOTH SIDES
+        An audit entry has an actor and, usually, a target. This returns entries where the
+        user is EITHER — because both are things the user has a right to know about:
+
+            actor  = things you did      "You granted access to Company B"
+            target = things done to you  "Company B verified your identity — VERIFIED"
+
+        The second half is the point of the whole phase. Chapter 1 of the thesis criticises
+        centralized identity systems because individuals "have no reliable mechanism to audit
+        who has accessed their data". Here they do: every verification attempt against a
+        holder appears in the holder's own log, naming who made it and what the answer was —
+        even though the holder was not the one who performed it.
+
+    WHY IS THERE NO WAY TO ASK FOR SOMEONE ELSE'S LOG?
+        The function takes a user and filters by it; the endpoint passes `request.user`. As
+        with every other "my data" endpoint in this project, there is no parameter naming
+        whose activity to fetch, so asking for another person's cannot be expressed.
+    """
+    from django.db.models import Q
+
+    # Q lets us express OR in a database query. select_related fetches the actor and target
+    # in the same query, instead of one extra query per row when the serializer reads them.
+    entries = (
+        AuditLog.objects
+        .filter(Q(actor=user) | Q(target=user))
+        .select_related("actor", "target")
+    )
+
+    return entries[:limit] if limit else entries
