@@ -98,11 +98,20 @@ class CredentialSerializer(serializers.ModelSerializer):
 
     The wallet addresses are pulled up from the related users so the frontend does not need
     extra requests to render a table.
+
+    `status` comes from the blockchain where it can be read, because the thesis requires the
+    dashboard to show each credential's CURRENT status and only the chain knows whether the
+    issuer has revoked it since.
     """
 
     holder_address = serializers.CharField(source="holder.wallet_address", read_only=True)
     holder_short = serializers.CharField(source="holder.short_address", read_only=True)
     issuer_address = serializers.CharField(source="issuer.wallet_address", read_only=True)
+
+    # The status shown is the CHAIN's, not the stored column's. An issuer revokes by sending
+    # a transaction straight to the contract, so our row is never told about it — see
+    # services.get_revocation_status for why reading the chain is the honest approach.
+    status = serializers.SerializerMethodField()
     issuer_short = serializers.CharField(source="issuer.short_address", read_only=True)
     issuer_name = serializers.CharField(source="issuer.display_name", read_only=True)
 
@@ -124,6 +133,20 @@ class CredentialSerializer(serializers.ModelSerializer):
             "blockchain_tx_hash",
         ]
         read_only_fields = fields
+
+    def get_status(self, obj):
+        """VALID or REVOKED, from the chain when it is reachable.
+
+        `revocation_status` is supplied by the view. If the chain could not be read, the id
+        is absent and we fall back to the stored value rather than showing nothing — the
+        page still renders, and verification would catch a stale value anyway.
+        """
+        on_chain = self.context.get("revocation_status", {})
+
+        if obj.id in on_chain:
+            return Credential.Status.REVOKED if on_chain[obj.id] else Credential.Status.VALID
+
+        return obj.status
 
 
 # ---------------------------------------------------------------------------------------

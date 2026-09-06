@@ -211,6 +211,24 @@ def confirm_issuance(
     if holder is None:
         raise IssuanceError("That holder does not have an account in the system.")
 
+    # ---- 0. Has this transaction already been recorded? ----------------------------------
+    # FOUND BY THE PHASE 13 SECURITY REVIEW.
+    #
+    # Every check below asks the CHAIN, and every one of them passes when the same
+    # transaction hash is submitted twice — because the chain genuinely does contain that
+    # credential. Without this guard a repeated submission created a SECOND database row for
+    # one on-chain credential: the holder saw a duplicate, and the issuer's count was wrong.
+    #
+    # The transaction hash is the right key. One transaction issued one credential, so one
+    # transaction may produce at most one row. A database constraint enforces the same rule
+    # (see the migration), because two simultaneous requests could both pass this check
+    # before either had written anything.
+    if Credential.objects.filter(blockchain_tx_hash=transaction_hash).exists():
+        raise IssuanceError(
+            "This credential has already been recorded.",
+            detail=f"{transaction_hash} is already stored against a credential",
+        )
+
     # ---- 1. Did the transaction succeed? -------------------------------------------------
     try:
         receipt = blockchain.require_successful_transaction(transaction_hash)
@@ -356,3 +374,58 @@ def get_credentials_for_holder(holder):
 
 def get_credentials_issued_by(issuer):
     return Credential.objects.filter(issuer=issuer).select_related("issuer", "holder")
+
+
+def get_revocation_status(credentials):
+    """Read each credential's CURRENT revoked state from the blockchain.
+
+    Returns {credential_id: True/False}. Credentials that cannot be found on-chain are
+    omitted, and the caller falls back to the stored value.
+
+    WHY THIS EXISTS — A COMPLIANCE GAP FOUND IN THE PHASE 13 REVIEW
+        The thesis requires the credential dashboard to show each credential's "current
+        status (active or revoked)". Our `status` column was written once at issuance and
+        never updated, so a credential the issuer had since revoked ON-CHAIN still displayed
+        as Valid to its holder.
+
+        Verification was never fooled — it reads the chain (Phase 10) — but the holder's own
+        page was telling them something untrue, which is arguably worse: they would believe
+        a credential was good and present it somewhere.
+
+    WHY NOT JUST UPDATE THE DATABASE COLUMN WHEN A REVOCATION HAPPENS?
+        Because the issuer revokes by sending a transaction directly to the contract. Our
+        server is not involved and gets no notification, so there is no moment at which we
+        could reliably write that row. Reading the chain when the list is displayed is the
+        honest approach, and it matches the principle used everywhere else in this project:
+        for anything that must be true, ask the chain.
+
+    The cost is one contract call per holder, not per credential —
+    blockchain.get_credentials() returns the whole list in one go.
+    """
+    statuses = {}
+
+    # Group by holder so we make one chain call per holder rather than one per credential.
+    holders = {credential.holder for credential in credentials}
+
+    for holder in holders:
+        try:
+            on_chain = blockchain.get_credentials(holder.wallet_address)
+        except BlockchainError as error:
+            # The chain is unreachable. Report nothing rather than guessing — the caller
+            # falls back to the stored value and the page still renders.
+            logger.warning(
+                "Could not read revocation status for %s: %s",
+                holder.wallet_address, error.detail or error.message,
+            )
+            continue
+
+        by_hash = {entry["credential_hash"].lower(): entry["revoked"] for entry in on_chain}
+
+        for credential in credentials:
+            if credential.holder_id != holder.id:
+                continue
+            revoked = by_hash.get(credential.credential_hash.lower())
+            if revoked is not None:
+                statuses[credential.id] = revoked
+
+    return statuses

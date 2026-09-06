@@ -411,6 +411,45 @@ class LiveRevocationTests(ChainSnapshotMixin, TestCase):
             blockchain.has_access(self.holder.wallet_address, self.verifier.wallet_address)
         )
 
+    def test_the_holders_credential_list_reflects_an_on_chain_revocation(self):
+        """A COMPLIANCE GAP FOUND IN THE PHASE 13 REVIEW, now closed.
+
+        The thesis requires the credential dashboard to show each credential's "current
+        status (active or revoked)".
+
+        Our `status` column is written once at issuance and never updated, because the issuer
+        revokes by sending a transaction straight to the contract — our server is not involved
+        and gets no notification. So the stored value said VALID while the chain said revoked,
+        and the holder's own page told them something untrue. Verification was never fooled
+        (it reads the chain), but a holder would have believed a dead credential was good and
+        presented it somewhere.
+
+        The list now reads the status from the chain. Note the assertion below: the database
+        row still says VALID, and the API still reports REVOKED.
+        """
+        self.send(
+            self.contract.functions.revokeCredential(self.holder_account.address, 0),
+            self.issuer_account,
+        )
+
+        holder_client = APIClient()
+        holder_client.force_authenticate(user=self.holder)
+        credentials = holder_client.get("/api/credentials/").data["credentials"]
+
+        self.assertEqual(credentials[0]["status"], "REVOKED")
+        # The stored column is untouched — the truth came from the chain, not the database.
+        self.credential.refresh_from_db()
+        self.assertEqual(self.credential.status, Credential.Status.VALID)
+
+    def test_a_credential_that_is_not_revoked_still_reads_as_valid(self):
+        """The counterpart, so the test above cannot pass by always saying REVOKED."""
+        holder_client = APIClient()
+        holder_client.force_authenticate(user=self.holder)
+
+        credentials = holder_client.get("/api/credentials/").data["credentials"]
+
+        self.assertEqual(credentials[0]["status"], "VALID")
+
     # -- the point of the whole phase -------------------------------------------------------
 
     @patch("verification.services.ipfs.verify_document", return_value=(True, CREDENTIAL_HASH))

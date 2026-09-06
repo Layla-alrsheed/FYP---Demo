@@ -42,6 +42,7 @@ from .serializers import (
 from .services import (
     IssuanceError,
     confirm_issuance,
+    get_revocation_status,
     get_credentials_for_holder,
     get_credentials_issued_by,
     get_registered_holders,
@@ -162,9 +163,16 @@ def my_credentials_view(request):
     The queryset is filtered by request.user, so there is no way to ask for someone else's
     credentials — the endpoint takes no holder parameter at all.
     """
-    credentials = get_credentials_for_holder(request.user)
+    credentials = list(get_credentials_for_holder(request.user))
 
-    return Response({"credentials": CredentialSerializer(credentials, many=True).data})
+    return Response({
+        "credentials": CredentialSerializer(
+            credentials, many=True,
+            # The status shown must be the CHAIN's, because an issuer revokes by sending a
+            # transaction straight to the contract and our row is never told.
+            context={"revocation_status": get_revocation_status(credentials)},
+        ).data
+    })
 
 
 @api_view(["GET"])
@@ -175,14 +183,17 @@ def issued_credentials_view(request):
     Auth      required   Role  ISSUER
     Response  200 { "credentials": [...], "holder_count": n }
     """
-    credentials = get_credentials_issued_by(request.user)
+    credentials = list(get_credentials_issued_by(request.user))
 
     return Response({
-        "credentials": CredentialSerializer(credentials, many=True).data,
+        "credentials": CredentialSerializer(
+            credentials, many=True,
+            context={"revocation_status": get_revocation_status(credentials)},
+        ).data,
         # Real counts for the issuer dashboard. The UI brief forbids invented statistics, so
         # these come from the same queries the tables use.
         "holder_count": get_registered_holders().count(),
-        "issued_count": credentials.count(),
+        "issued_count": len(credentials),
     })
 
 

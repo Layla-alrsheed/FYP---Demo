@@ -17,7 +17,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 10 | Verification (Flow D) | [x] |
 | 11 | Revocation (Flow E) | [x] |
 | 12 | Audit log | [x] |
-| 13 | Security and validation | [ ] |
+| 13 | Security and validation | [x] |
 | 14 | Final testing | [ ] |
 | 15 | Demonstration preparation | [ ] |
 
@@ -862,5 +862,87 @@ attempt by a party they never authorized, and that it was refused.
    writes nothing to the chain. The table shows an em dash, which is correct but worth
    explaining if an examiner asks why some rows have no proof link.
 
-**Next step.** Phase 13 — a focused security review of the negative cases, most of which
-already have tests; the phase is largely about confirming coverage and closing any gaps.
+**Next step.** Phase 13 — security and validation.
+
+---
+
+## Phase 13 — Security and validation `[x]`
+
+**Objective.** Audit the ten scenarios the FYP guide requires, close any genuine gaps, and
+check the built system against the thesis.
+
+**Tests.** **271 total** — 231 Django, 40 contract. Up from 259.
+
+### The security checklist
+
+Nine of the ten scenarios were already covered by the phase that introduced the behaviour.
+The full mapping is in `docs/TESTING.md`. **Item 9, duplicate submissions, was a genuine gap
+and a real vulnerability.**
+
+**What was wrong.** Registration refused a second submission (it checks whether an `Identity`
+row exists) and revocation refused one (it checks whether the grant is already revoked).
+Granting was harmless because it uses `update_or_create`.
+
+Credential issuance had no such guard. Every check in `confirm_issuance` asks the **chain** —
+did the transaction succeed, was it sent by this issuer, does the anchored hash match — and
+every one of them **passes** on a second submission, because the chain genuinely does contain
+that credential. Submitting the same transaction hash twice created two database rows for one
+on-chain credential: the holder's list showed a duplicate and the issuer's count was wrong.
+
+A test was written first that reproduced it (second POST returned `201`), then the fix:
+
+1. `confirm_issuance` refuses a transaction hash it has already stored.
+2. A database `UniqueConstraint` on `blockchain_tx_hash` (excluding blanks) makes it absolute,
+   because two simultaneous requests could both pass the application check before either had
+   written.
+
+**The lesson worth stating in the report:** checking the chain is not the same as checking
+what we have already recorded.
+
+### Items 10 — invalid input
+
+A new sweep posts fourteen hostile values (wrong types, empty, 5000 characters, SQL-injection
+and XSS strings, path traversal) at every write endpoint and asserts **none returns a 5xx**. A
+500 means the server crashed on input someone else chose, and a stack trace leaks file paths,
+library versions and query structure. A second test asserts no response body contains a
+traceback, a file path or SQL.
+
+Two further sweeps were added because a missing permission class fails silently: every
+role-restricted endpoint is checked against both wrong roles, and every protected endpoint is
+checked anonymously.
+
+### Checking the implementation against the thesis
+
+`docs/REQUIREMENTS_CHECK.md` walks Chapter 3 clause by clause. **All 13 functional
+requirements are met**, and three deviations are documented honestly:
+
+1. **Flow D — the contract does not fetch from IPFS or compare hashes.** The thesis draws it
+   that way; it is not possible, because a contract has no network access and every EVM
+   operation must be reproducible by every node. Django does the fetching and comparing; the
+   chain stores the trusted value. The security property is unchanged — and this is the single
+   most likely viva question.
+2. **Selective disclosure is per-verifier and time-bounded, not per-attribute.** Proving "over
+   18" without revealing a date of birth needs zero-knowledge proofs, explicitly out of scope.
+3. **Documents on IPFS are unencrypted**, a deliberate scope decision. A CID is not a secret.
+
+**A second real gap was found by that check.** Requirement 5 asks the dashboard to show each
+credential's *current* status. `Credential.status` was written once at issuance and never
+updated — the issuer revokes by sending a transaction straight to the contract, so our server
+is never told. A revoked credential still displayed as **Valid** to its holder. Verification
+was never fooled (it reads the chain), but the holder's own page was telling them something
+untrue, which is arguably worse: they would present a dead credential believing it was good.
+
+Fixed by reading the status from the chain when the list is rendered. A test asserts the
+stored column still says `VALID` while the API correctly reports `REVOKED` — the truth comes
+from the chain, not the database.
+
+**Files created.** `accounts/test_security.py`, `docs/TESTING.md`,
+`docs/REQUIREMENTS_CHECK.md`, `credentials/services.get_revocation_status`, and a migration
+adding the uniqueness constraint.
+
+**Known issues** (all listed in `docs/TESTING.md`): no rate limiting; no token refresh;
+unencrypted IPFS documents; unpaginated activity feed; verification uses the newest credential
+because the UI has no chooser.
+
+**Next step.** Phase 14 — final testing: run the five workflows end to end as a single
+scripted pass, on a clean chain.

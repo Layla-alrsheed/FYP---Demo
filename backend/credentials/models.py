@@ -68,6 +68,23 @@ class Credential(models.Model):
 
     class Meta:
         ordering = ["-issued_at"]
+        constraints = [
+            # DEFENCE IN DEPTH against a duplicate submission.
+            #
+            # services.confirm_issuance already refuses a transaction hash it has seen, but
+            # two simultaneous requests could both pass that check before either had
+            # written. Only the database can make the rule absolute.
+            #
+            # The condition matters: blockchain_tx_hash is blank on a credential that has not
+            # been anchored yet, and a plain unique index would then allow only ONE such row
+            # in the whole table. Excluding blanks keeps the constraint to the case it is
+            # meant for.
+            models.UniqueConstraint(
+                fields=["blockchain_tx_hash"],
+                condition=~models.Q(blockchain_tx_hash=""),
+                name="unique_credential_per_transaction",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.credential_type} for {self.holder.wallet_address}"
