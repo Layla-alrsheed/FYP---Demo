@@ -10,6 +10,33 @@ Authorization: Bearer <access token>
 
 ---
 
+## Health (Phase 1)
+
+### `GET /api/health/`
+
+**Purpose.** Confirm the API is running, and report how it is configured. Useful as the first
+thing to check when setting the project up.
+
+**Auth required.** No — it must work before anyone signs in.
+**Role required.** None.
+
+**Response `200`**
+
+```json
+{
+  "status": "ok",
+  "service": "Blockchain Identity Management API",
+  "contract_configured": true,
+  "ipfs_configured": true
+}
+```
+
+The two flags report only **whether** those values are set, never what they are. Printing the
+Pinata token or the contract address in a response that needs no authentication would leak
+configuration to anyone who asked.
+
+---
+
 ## Authentication (Phase 3)
 
 Login is a two-step challenge–response. There is no password anywhere in this system: you
@@ -573,12 +600,42 @@ Failures are included deliberately: a rejected verification is evidence too.
 
 ---
 
-## Endpoints added in later phases
+## Still to come
 
-| Endpoint | Phase |
-| --- | --- |
-| `GET/POST /api/identities/` | 7 |
-| `GET/POST /api/credentials/` | 8 |
-| `GET/POST /api/credentials/access/` | 9 |
-| `POST /api/verification/verify/` | 10 |
-| `GET /api/verification/activity/` | 12 |
+| Endpoint | Phase | Purpose |
+| --- | --- | --- |
+| `POST /api/credentials/access/revoke/` | 11 | Record a revocation after MetaMask confirms it |
+| `GET /api/verification/activity/` | 12 | The shared activity feed for all three roles |
+
+---
+
+## Complete endpoint list
+
+| Method | Path | Auth | Role |
+| --- | --- | --- | --- |
+| `GET` | `/api/health/` | — | — |
+| `GET` | `/api/auth/nonce/` | — | — |
+| `POST` | `/api/auth/login/` | — | — |
+| `GET` | `/api/auth/me/` | ✓ | any |
+| `GET` | `/api/blockchain/status/` | ✓ | any |
+| `GET` | `/api/ipfs/status/` | ✓ | any |
+| `POST` | `/api/identities/prepare/` | ✓ | HOLDER |
+| `POST` | `/api/identities/register/` | ✓ | HOLDER |
+| `GET` | `/api/identities/me/` | ✓ | any |
+| `GET` | `/api/credentials/` | ✓ | any |
+| `GET` | `/api/credentials/holders/` | ✓ | ISSUER |
+| `POST` | `/api/credentials/prepare/` | ✓ | ISSUER |
+| `POST` | `/api/credentials/issue/` | ✓ | ISSUER |
+| `GET` | `/api/credentials/issued/` | ✓ | ISSUER |
+| `GET` | `/api/credentials/verifiers/` | ✓ | HOLDER |
+| `GET` | `/api/credentials/access/` | ✓ | HOLDER |
+| `POST` | `/api/credentials/access/` | ✓ | HOLDER |
+| `GET` | `/api/verification/holders/` | ✓ | VERIFIER |
+| `POST` | `/api/verification/verify/` | ✓ | VERIFIER |
+| `GET` | `/api/verification/history/` | ✓ | VERIFIER |
+
+**A pattern worth noticing across the whole API.** Wherever a user's own data is returned —
+their identity, their credentials, their grants, their history — the endpoint takes **no**
+parameter naming whose data to fetch. The queryset is filtered by `request.user` on the
+server. Asking for someone else's records is therefore not merely forbidden; it cannot be
+expressed.

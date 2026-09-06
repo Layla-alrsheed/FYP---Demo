@@ -122,9 +122,27 @@ created_at       │  ipfs_cid              credential_type       expires_at
                                                               action
                                                               transaction_hash
                                                               created_at
+
+AuthNonce                 VerificationRecord
+─────────                 ──────────────────
+wallet_address            verifier
+nonce                     holder
+used                      credential
+created_at                credential_type
+                          result
+                          reason
+                          created_at
 ```
 
 `wallet_address` is the identity of a user — there is no password anywhere in this system.
+
+**Why `VerificationRecord` is separate from `AuditLog`.** `AuditLog` is a free-text activity
+feed — "who did what, when". A verification history has to be queryable by *result*
+("show me the failed ones"), and that needs the outcome as a field with fixed choices rather
+than a phrase parsed out of a sentence. Both rows are written on every verification.
+
+**Why `AuthNonce` exists.** A login challenge is stored so it can be used exactly once; see
+§6. Deleting or marking it used is what prevents a captured signature being replayed.
 
 ## 6. Authentication flow (no passwords)
 
@@ -181,7 +199,7 @@ FYP - Demo/
 │   ├── blockchain/     web3.py service (all chain reads live here)
 │   └── ipfs/           Pinata service + SHA-256
 ├── frontend/           React + Vite
-├── blockchain/         Hardhat project + IdentityManagement.sol
+├── blockchain/         IdentityManagement.sol + compile/deploy/test (Python + solc)
 ├── docs/
 │   ├── source/         the three original FYP documents
 │   ├── ARCHITECTURE.md (this file, mirrored at repo root)
