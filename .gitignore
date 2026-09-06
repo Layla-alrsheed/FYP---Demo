@@ -35,5 +35,8 @@ blockchain/build/
 # Editors / OS
 .vscode/
 .idea/
+# Local agent/editor tooling config, e.g. the dev-server launch settings.
+# Nothing here is needed to build or run the project.
+.claude/
 .DS_Store
 Thumbs.db
