@@ -190,8 +190,26 @@ docs/        Architecture, API, contract and testing documentation
 | File | Contents |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the components fit together and why |
+| [docs/API.md](docs/API.md) | Every endpoint, with the reasoning behind each check |
+| [docs/SMART_CONTRACT.md](docs/SMART_CONTRACT.md) | The contract, its rules and its tests |
+| [docs/TESTING.md](docs/TESTING.md) | Test coverage, the security checklist, known limitations |
+| [docs/REQUIREMENTS_CHECK.md](docs/REQUIREMENTS_CHECK.md) | The build checked against the thesis |
+| **[docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md)** | **Setup, the demonstration sequence, troubleshooting** |
 | [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) | Phase-by-phase status and test results |
 | [CLAUDE.md](CLAUDE.md) | The project's rules and confirmed design decisions |
+
+## Before a demonstration
+
+```bash
+backend/venv/Scripts/python.exe scripts/prepare_demo.py
+```
+
+```bash
+backend/venv/Scripts/python.exe scripts/acceptance_test.py --reset
+```
+
+The first leaves the system ready to present; the second proves all five workflows work. See
+[docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md) for the full procedure.
 
 ---
 

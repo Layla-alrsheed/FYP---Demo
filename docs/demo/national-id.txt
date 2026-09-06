@@ -1,0 +1,14 @@
+NATIONAL IDENTITY CARD
+======================
+
+Name           Ahmed Al-Rashid
+ID Number      44012345
+Date of Birth  14 March 2003
+Nationality    Saudi Arabia
+Issued         01 January 2026
+Expires        01 January 2036
+Issuing Body   National Information Center
+
+--
+Demonstration document for the Blockchain-Based Personal Digital
+Identity Management System. Fictional details; not a real identity.

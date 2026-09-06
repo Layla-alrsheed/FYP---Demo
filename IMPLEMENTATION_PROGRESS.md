@@ -19,7 +19,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 12 | Audit log | [x] |
 | 13 | Security and validation | [x] |
 | 14 | Final testing | [x] |
-| 15 | Demonstration preparation | [ ] |
+| 15 | Demonstration preparation | [x] |
 
 ---
 
@@ -1021,5 +1021,95 @@ but a test harness that reports confusingly is a liability of its own.
    clearly which is missing and how to fix it, rather than starting them itself — starting
    services from a test script would hide exactly the setup problems it exists to catch.
 
-**Next step.** Phase 15 — demonstration preparation: the runbook, the demo accounts, and the
-exact sequence to follow on the day.
+**Next step.** Phase 15 — demonstration preparation.
+
+---
+
+## Phase 15 — Demonstration preparation `[x]`
+
+**Objective.** Everything needed to present the project on the day: the accounts, the runbook,
+the sequence, and what to do when something goes wrong.
+
+**Files created.**
+- `docs/DEMO_RUNBOOK.md` — setup, MetaMask, the eight-step sequence with suggested wording,
+  expected questions, what not to claim, and troubleshooting.
+- `scripts/prepare_demo.py` — one command that leaves the system READY to demonstrate.
+- `manage.py simulate_tampering` — the tamper demonstration, and its undo.
+- `docs/demo/national-id.txt` — the document to upload.
+
+### The hard part: demonstrating NOT_VERIFIED
+
+The guide's sequence says "modify the document and show NOT_VERIFIED". **You cannot edit a
+document on IPFS** — the CID is derived from the bytes, so changing one character produces a
+different CID and the original stays put. That is not a limitation to apologise for; it is the
+property that makes the scheme work.
+
+So `simulate_tampering` performs the realistic attack instead: it **substitutes** the document,
+the way an attacker who could reach the database but not the blockchain would. It downloads the
+credential, forges it (student number `44012345` → `99999999`), uploads the forgery, and points
+the database row at it. The anchored hash is untouched — it could not be touched — so
+verification recomputes, compares, and refuses.
+
+The undo is worth showing too: `--restore` recovers the original CID **by reading it back off
+the chain**. There is no backup, because there does not need to be one. The blockchain is not
+only how the substitution is detected, it is how it is reversed.
+
+Proved live end to end: `VERIFIED → tamper → NOT_VERIFIED → restore → VERIFIED`.
+
+### Why prepare_demo.py is separate from acceptance_test.py
+
+They leave the system in opposite states, deliberately:
+
+- `acceptance_test.py` **runs** the five workflows to prove they work, finishing with access
+  revoked and everything done.
+- `prepare_demo.py` leaves the system **ready for a human** to run those workflows live:
+  accounts with roles, funded, issuer authorized, and **nothing registered yet**.
+
+Run the acceptance test to gain confidence, then `prepare_demo.py` for the clean slate.
+
+`--check` reports without changing anything, and it catches the trap that would break a live
+demonstration: *"The demo holder is ALREADY registered on this chain"* — because a blockchain
+cannot be rewound, only a Ganache restart clears that.
+
+### The whole runbook was rehearsed from a cold start
+
+Ganache was stopped and restarted, and every step run in order:
+
+```
+restart Ganache -> deploy.py -> restart Django -> prepare_demo.py -> READY
+acceptance_test.py --reset -> 38 of 38 checks passed
+```
+
+**A finding worth having: Ganache takes about 25 seconds to start serving RPC**, and it briefly
+answers one request before settling — which fooled a quick check during the rehearsal and made
+`deploy.py` report that it could not reach the chain. Measured at 24 seconds and written into
+the runbook, so it does not cause a panic on the day.
+
+Two more troubleshooting entries came from problems hit during the build: a stale second
+`runserver` holding port 8000 and answering with old code, and MetaMask's "nonce too high"
+after a Ganache restart.
+
+### Also in the runbook
+
+- **Five questions to expect**, with answers — including why the contract does not do the hash
+  comparison, which is the most likely one.
+- **What not to claim.** Local chain only, unencrypted IPFS, disclosure is per-verifier rather
+  than per-attribute, no key recovery, no rate limiting. Being precise about the limits is more
+  convincing than overselling, and a supervisor will probe them anyway.
+
+**Known issues.**
+1. The demonstration needs an internet connection for Pinata, and the gateway is occasionally
+   slow. Verifying once during setup warms it.
+2. The three demo keys are publicly known test keys. Fine for a local chain, and the runbook
+   says so explicitly, but they must never be reused.
+
+---
+
+## All phases complete
+
+| | |
+| --- | --- |
+| Tests | 231 Django + 40 contract, plus a 38-check acceptance run |
+| Endpoints | 21, all documented and cross-checked against the URL resolver |
+| Workflows | all five, proven end to end in a browser and by script |
+| Documentation | architecture, API, contract, testing, requirements check, demo runbook |
