@@ -1,6 +1,7 @@
 # Testing
 
-**269 automated tests** — 229 Django tests and 40 smart-contract tests.
+**271 automated tests** — 231 Django tests and 40 smart-contract tests — plus an
+end-to-end acceptance run of 38 checks against the live system.
 
 ```bash
 cd backend && venv/Scripts/python.exe manage.py test
