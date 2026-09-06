@@ -76,3 +76,77 @@ class AuditLog(models.Model):
             target=target,
             transaction_hash=transaction_hash,
         )
+
+
+class VerificationRecord(models.Model):
+    """One verification attempt and its outcome — the verifier's history.
+
+    WHY A SEPARATE MODEL, WHEN AuditLog ALREADY EXISTS?
+        AuditLog is a free-text activity feed: "who did what, when". This needs to be
+        queryable by RESULT — "show me the failed verifications" — and the history table
+        needs the outcome as a proper field, not a phrase parsed out of a sentence.
+
+        Storing the result inside AuditLog.detail and matching on strings would work until
+        someone rewords the message, at which point the history would quietly break. A field
+        with fixed choices cannot drift like that.
+
+        Both are written on every verification: this row for the verifier's history, and an
+        AuditLog entry for the general activity feed in Phase 12.
+
+    WHY KEEP A RECORD OF FAILURES AT ALL?
+        Because a rejected verification is evidence too. "This document did not match its
+        blockchain hash" is exactly what a verifier would need to be able to show later. So
+        every outcome is recorded, not just the successes.
+    """
+
+    class Result(models.TextChoices):
+        # The five outcomes the FYP guide requires.
+        VERIFIED = "VERIFIED", "Verified"
+        NOT_VERIFIED = "NOT_VERIFIED", "Not verified"
+        ACCESS_DENIED = "ACCESS_DENIED", "Access denied"
+        CREDENTIAL_INVALID = "CREDENTIAL_INVALID", "Credential invalid"
+        CREDENTIAL_REVOKED = "CREDENTIAL_REVOKED", "Credential revoked"
+
+    verifier = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="verifications_performed",
+    )
+    holder = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="verifications_received",
+    )
+
+    # SET_NULL, not CASCADE: if a credential row is ever deleted we still want the record
+    # that a verification happened. Destroying the evidence with the subject would defeat
+    # the purpose of a history.
+    credential = models.ForeignKey(
+        "credentials.Credential",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verifications",
+    )
+
+    # Copied at the time of verification so the history stays readable even if the
+    # credential is later removed.
+    credential_type = models.CharField(max_length=50, blank=True)
+
+    result = models.CharField(max_length=32, choices=Result.choices)
+
+    # A short human-readable explanation shown under the result, e.g. "The document hash
+    # does not match the value recorded on the blockchain."
+    reason = models.CharField(max_length=255, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.result} for {self.holder} by {self.verifier}"
+
+    @property
+    def is_verified(self):
+        return self.result == self.Result.VERIFIED

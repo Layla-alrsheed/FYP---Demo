@@ -20,6 +20,7 @@ from rest_framework.test import APIClient
 from web3 import Web3
 
 from blockchain import services as blockchain
+from blockchain.testing import ChainSnapshotMixin, fund_account
 from blockchain.tests import ARTIFACT_PATH, GANACHE_URL, ganache_is_running
 from credentials.models import Credential
 from credentials.services import build_credential_message, verify_credential_signature
@@ -302,7 +303,7 @@ class CredentialListTests(TestCase):
 
 
 @unittest.skipUnless(ganache_is_running(), SKIP_REASON)
-class LiveIssuanceTests(TestCase):
+class LiveIssuanceTests(ChainSnapshotMixin, TestCase):
     """Flow B against a real contract — the Phase 8 gate."""
 
     @classmethod
@@ -321,14 +322,14 @@ class LiveIssuanceTests(TestCase):
         cls.owner = cls.w3.eth.accounts[0]
         cls.holder_account = cls.w3.eth.accounts[8]
 
-        cls.w3.eth.wait_for_transaction_receipt(
-            cls.w3.eth.send_transaction({
-                "from": cls.owner, "to": cls.issuer_account.address, "value": cls.w3.to_wei(5, "ether"),
-            })
-        )
+        # fund_account tops up only when short, and draws from whichever Ganache account
+        # has the most. See blockchain/testing.py for why that matters on a chain that
+        # cannot be rolled back between tests.
+        fund_account(cls.w3, cls.issuer_account.address)
 
     def setUp(self):
         """A fresh contract per test — the chain cannot be rolled back like the database."""
+        super().setUp()          # takes a chain snapshot
         blockchain.reset_connection()
 
         factory = self.w3.eth.contract(abi=self.abi, bytecode=self.bytecode)
@@ -369,6 +370,7 @@ class LiveIssuanceTests(TestCase):
     def tearDown(self):
         self.override.disable()
         blockchain.reset_connection()
+        super().tearDown()       # reverts the chain, including its clock
 
     def _send(self, function_call, sender):
         return self.w3.eth.wait_for_transaction_receipt(
@@ -467,12 +469,7 @@ class LiveIssuanceTests(TestCase):
         This is the FYP guide's required "unauthorized issuer" test at the chain level. The
         attacker's transaction never succeeds, so there is nothing to report to Django.
         """
-        self.w3.eth.wait_for_transaction_receipt(
-            self.w3.eth.send_transaction({
-                "from": self.owner, "to": self.attacker_account.address,
-                "value": self.w3.to_wei(1, "ether"),
-            })
-        )
+        fund_account(self.w3, self.attacker_account.address)
 
         with self.assertRaises(Exception):
             self.issue_on_chain(account=self.attacker_account)

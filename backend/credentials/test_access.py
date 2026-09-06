@@ -24,6 +24,7 @@ from rest_framework.test import APIClient
 from web3 import Web3
 
 from blockchain import services as blockchain
+from blockchain.testing import ChainSnapshotMixin, fund_account
 from blockchain.tests import ARTIFACT_PATH, GANACHE_URL, ganache_is_running
 from credentials.models import AccessGrant
 from identities.models import Identity
@@ -243,7 +244,7 @@ class AccessListTests(TestCase):
 
 
 @unittest.skipUnless(ganache_is_running(), SKIP_REASON)
-class LiveGrantTests(TestCase):
+class LiveGrantTests(ChainSnapshotMixin, TestCase):
     """Flow C against a real contract — the Phase 9 gate."""
 
     @classmethod
@@ -260,17 +261,16 @@ class LiveGrantTests(TestCase):
         cls.holder_account = Account.create()
         cls.attacker_account = Account.create()
         for account in (cls.holder_account, cls.attacker_account):
-            cls.w3.eth.wait_for_transaction_receipt(
-                cls.w3.eth.send_transaction({
-                    "from": cls.owner, "to": account.address, "value": cls.w3.to_wei(5, "ether"),
-                })
-            )
+            # Tops up only when short — a blockchain cannot be rolled back, so funding on
+            # every run would drain the chain's accounts permanently.
+            fund_account(cls.w3, account.address)
 
         cls.verifier_address = cls.w3.eth.accounts[4]
         cls.other_verifier_address = cls.w3.eth.accounts[5]
 
     def setUp(self):
         """A fresh contract per test — the chain cannot be rolled back like the database."""
+        super().setUp()          # takes a chain snapshot
         blockchain.reset_connection()
 
         factory = self.w3.eth.contract(abi=self.abi, bytecode=self.bytecode)
@@ -307,6 +307,7 @@ class LiveGrantTests(TestCase):
     def tearDown(self):
         self.override.disable()
         blockchain.reset_connection()
+        super().tearDown()       # reverts the chain, including its clock
 
     def send_signed(self, function_call, account):
         """Send a transaction from an account whose key we hold — what MetaMask does."""

@@ -495,6 +495,84 @@ verifier, or the holder has no registered identity; `403` wrong role.
 
 ---
 
+## Verification — Flow D (Phase 10)
+
+Verification is **read-only**: nothing is written to the blockchain, so there is no MetaMask
+prompt, no gas and no waiting for a block.
+
+### `GET /api/verification/holders/`
+
+**Purpose.** Holders who have granted this verifier access.
+**Auth.** Required. **Role.** VERIFIER.
+
+**Response `200`** — `{ "holders": [ { wallet_address, short_address, display_name } ] }`
+
+Every entry is confirmed with `hasAccess()` on the **contract**, not just read from the
+AccessGrant table, so a holder who has revoked or whose grant expired never appears.
+
+---
+
+### `POST /api/verification/verify/`
+
+**Purpose.** Run the verification.
+**Auth.** Required. **Role.** VERIFIER.
+
+```json
+{ "holder_address": "0x7099...79c8", "credential_id": 3 }
+```
+
+`credential_id` is optional; omitted, the holder's most recent credential is checked.
+
+**The seven steps, in this order:**
+
+1. **Access** — `hasAccess()` on the contract. Runs **first**, so a verifier without
+   permission learns nothing at all.
+2. Find the credential.
+3. **Revoked?** — read from the chain, not our `status` column.
+4. Fetch the credential from IPFS.
+5. Recompute its SHA-256.
+6. Compare with the hash anchored on the blockchain.
+7. Recover the issuer's signature and confirm that signer is authorized on-chain.
+
+**Response `200`**
+
+```json
+{ "result": "VERIFIED", "verified": true,
+  "reason": "The identity and credential passed all verification checks.",
+  "holder_address": "0x7099...79c8", "credential_type": "Student ID",
+  "issuer_name": "University of Example", "credential_hash": "fe4d...9099",
+  "issuer_address": "0x3c44...93bc", "blockchain_tx_hash": "0x47b5...5444" }
+```
+
+| `result` | Meaning |
+| --- | --- |
+| `VERIFIED` | Every check passed |
+| `NOT_VERIFIED` | The document hash does not match the anchored value — it was modified |
+| `ACCESS_DENIED` | No permission, or it was revoked or has expired |
+| `CREDENTIAL_INVALID` | Bad signature, wrong signer, or an unauthorized issuer |
+| `CREDENTIAL_REVOKED` | The issuer revoked the credential on-chain |
+
+**Why does a failed verification return `200`?** Because the request succeeded — the verifier
+asked a question and got an answer. A `4xx` would trigger the frontend's error handling and
+show a generic failure, when what must appear is a deliberate NOT VERIFIED result.
+
+**Errors:** `400` malformed address; `403` wrong role; **`503`** the chain or gateway is
+unreachable. That last one matters: an outage must never be reported as `NOT_VERIFIED`, which
+would falsely accuse a genuine document.
+
+---
+
+### `GET /api/verification/history/`
+
+**Purpose.** This verifier's past verifications.
+**Auth.** Required. **Role.** VERIFIER.
+
+**Response `200`** — `{ "verifications": [...], "total": n, "verified_count": n }`
+
+Failures are included deliberately: a rejected verification is evidence too.
+
+---
+
 ## Endpoints added in later phases
 
 | Endpoint | Phase |

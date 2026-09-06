@@ -14,7 +14,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 7 | Identity registration (Flow A) | [x] |
 | 8 | Credential issuance (Flow B) | [x] |
 | 9 | Grant access (Flow C) | [x] |
-| 10 | Verification (Flow D) | [ ] |
+| 10 | Verification (Flow D) | [x] |
 | 11 | Revocation (Flow E) | [ ] |
 | 12 | Audit log | [ ] |
 | 13 | Security and validation | [ ] |
@@ -634,5 +634,98 @@ order-independent and the more honest assertion: the contract computed
 2. The verifier's display name lives in Django only, not on-chain — the address is what the
    contract knows, and the name is a UI convenience.
 
-**Next step.** Phase 10 — verification (Flow D), where the access check, the hash comparison
-and the signature check finally come together.
+**Next step.** Phase 10 — verification (Flow D).
+
+---
+
+## Phase 10 — Verification, Flow D `[x]`
+
+**Objective.** A verifier checks a holder's identity, and the system returns one of five
+clearly distinguished outcomes.
+
+**This is where every part of the project converges:** access control (Phase 9), IPFS
+(Phase 6), SHA-256 (Phase 6), the anchored hash (Phases 4-5) and the issuer's signature
+(Phase 8).
+
+**The order of the checks is itself a security decision.** Access is checked FIRST, before
+anything is fetched from IPFS and before any credential is looked at. A verifier without
+permission must learn *nothing* — not the document, not the CID, not even whether the
+credential is valid. Checking access last would return the same answer but leak information
+along the way. A test asserts IPFS is never touched when access is denied.
+
+**Where the trust actually sits.** We do not ask IPFS whether the document is genuine — it
+just hands over bytes. We do not ask our own database — a row can be edited. We take the
+bytes, judge them ourselves, and compare against a value stored somewhere nobody can quietly
+change. That sentence is the whole project.
+
+**The distinction that matters most: failing the check versus being unable to run it.** If
+the chain or the gateway is unreachable, the service raises `VerificationUnavailable` and the
+API returns **503** — never `NOT_VERIFIED`. Reporting an outage as tampering would be a false
+accusation against a document that may be perfectly genuine.
+
+**Files created.** `verification/{services,serializers,views,urls}.py`, the
+`VerificationRecord` model and migration, `VerificationResult.{jsx,css}`, and rewritten
+`VerifierVerify.jsx`, `VerifierHistory.jsx`, `VerifierDashboard.jsx`.
+
+**Why a new model.** `AuditLog` is a free-text activity feed; the history needs to be
+queryable by *result*. Storing the outcome inside a sentence and matching on strings would
+break the moment anyone reworded the message. Both are written on every verification.
+
+**Tests.** **188 backend tests pass** (up from 166). All five required scenarios are covered,
+plus `CREDENTIAL_REVOKED`, revocation read from the chain rather than our `status` column, a
+de-authorized issuer being rejected at verification time, and the unavailability distinction
+in both directions (chain and storage).
+
+**Gate — met, verified in a real browser and against the live system.**
+
+```
+Verifier dashboard:  Holders you can verify: 1
+
+IDENTITY VERIFIED   "The identity and credential passed all verification checks."
+   Holder      0x7099...79c8      Credential  Student ID
+   Issuer      University of Example
+   Credential hash  fe4d5d0e...9099    Transaction  0x47b5f1...5444
+
+Negative outcomes, proven against the running system:
+   modified document      -> NOT_VERIFIED        hash does not match the blockchain
+   verifier with no grant -> ACCESS_DENIED       the holder must grant access first
+   wrong signature        -> CREDENTIAL_INVALID  not signed by the recorded issuer
+   restored afterwards    -> VERIFIED
+```
+
+**Two serious problems found — the test suite was damaging the environment.**
+
+Django rolls the database back after every test. **Nothing rolls the blockchain back**, so
+anything a live test did to the chain was permanent and leaked into the running application.
+
+1. **Funds drained.** Each live test class funded fresh wallets with 5 ETH from
+   `accounts[0]`. That account fell from 100 ETH to under 2, and the whole suite began
+   failing with an insufficient-funds error. Fixed with `blockchain/testing.fund_account()`,
+   which tops up only when a wallet is short, sends a small amount, and draws from whichever
+   account currently has the most.
+2. **The chain clock drifted forward, permanently.** `evm_increaseTime`, used to test expiry,
+   is cumulative. Enough runs pushed Ganache's clock **nine days** into the future — and the
+   real 7-day access grant made for the demo silently expired. This one is nastier because
+   nothing looks broken: the application correctly reported that access had expired. The data
+   was never wrong; the clock was.
+
+   Fixed with `ChainSnapshotMixin`, which snapshots before each live test and calls
+   `evm_revert` afterwards, restoring balances, contract state and the clock together.
+   Measured after the fix: a full run advanced the chain by about 12 real minutes instead of
+   days.
+
+**An instructive side effect worth showing in the report.** While the chain was nine days
+ahead, the holder's Access page showed the grant as **Active** (the database mirror) while
+verification correctly returned **ACCESS_DENIED** (the chain). That divergence is exactly why
+the database is never the authority for a security decision.
+
+**Known issues.**
+1. The existing clock drift is permanent until Ganache restarts — Ganache has no
+   `evm_decreaseTime`. Restarting Ganache resets it, but also wipes the contract, so the
+   deploy-and-re-anchor recovery is needed afterwards.
+2. Verification checks the holder's most recent credential when none is specified. The API
+   accepts `credential_id`, but the UI does not yet offer a chooser; a holder with several
+   credentials would need one.
+
+**Next step.** Phase 11 — revocation (Flow E), which closes the demonstration loop: grant,
+verify, revoke, then verification fails.
