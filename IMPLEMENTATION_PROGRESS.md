@@ -15,7 +15,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 8 | Credential issuance (Flow B) | [x] |
 | 9 | Grant access (Flow C) | [x] |
 | 10 | Verification (Flow D) | [x] |
-| 11 | Revocation (Flow E) | [ ] |
+| 11 | Revocation (Flow E) | [x] |
 | 12 | Audit log | [ ] |
 | 13 | Security and validation | [ ] |
 | 14 | Final testing | [ ] |
@@ -727,5 +727,73 @@ the database is never the authority for a security decision.
    accepts `credential_id`, but the UI does not yet offer a chooser; a holder with several
    credentials would need one.
 
-**Next step.** Phase 11 — revocation (Flow E), which closes the demonstration loop: grant,
-verify, revoke, then verification fails.
+**Next step.** Phase 11 — revocation (Flow E).
+
+---
+
+## Phase 11 — Revocation, Flow E `[x]`
+
+**Objective.** A holder withdraws a verifier's access, and verification stops working
+immediately. This closes the demonstration loop.
+
+**Why this flow matters more than its size suggests.** Granting access is a promise any
+system can make cheaply. Being able to **take it back**, unilaterally and immediately, is what
+makes the promise mean anything. The holder needs nobody's cooperation — not the verifier's,
+not an administrator's, not ours. The contract keys permissions on `msg.sender`, so the
+holder is the only address that can withdraw their own.
+
+**The check that matters most.** `confirm_revoke` finishes by asserting `hasAccess()` now
+returns **false**. Recording a revocation that did not really take effect would show the
+holder a reassuring "Revoked" while the verifier could still verify them — the worst failure
+this flow could have, because the holder would believe they were protected when they were not.
+
+**Files changed.** `credentials/access.py` (`check_can_revoke`, `confirm_revoke`), a new
+`POST /api/credentials/access/revoke/`, `credentials/test_revocation.py`, and the revoke
+button, confirmation dialog and handler in `HolderAccess.jsx`.
+
+**Tests.** **204 backend tests pass** (up from 188). The 16 new ones prove the guarantee
+rather than just the endpoint: a verifier cannot revoke; another wallet's revocation cannot be
+claimed; **a transaction that is not a revocation is rejected** (submitting the earlier *grant*
+transaction is refused, because there is no `AccessRevoked` event — marking a live permission
+as withdrawn is the dangerous direction to be wrong in); a verifier cannot restore their own
+access; and access can be granted again afterwards, so revocation is not a one-way door.
+
+`test_the_complete_five_workflow_sequence` runs all five FYP workflows in a single test —
+register, issue, grant, verify VERIFIED, revoke, verify ACCESS_DENIED — and asserts both
+outcomes appear in the verification history, the refusal as well as the success.
+
+**Gate — met, verified in a real browser.** The full demonstration loop, driven through the
+actual UI with three wallet proxies standing in for MetaMask:
+
+```
+1. Verifier verifies          ->  IDENTITY VERIFIED  (green, all checks passed)
+2. Holder clicks Revoke       ->  "Company B will no longer be able to verify your identity."
+                                  states: wallet -> submitted -> confirming -> confirmed
+3. Holder's Access page       ->  Company B | Revoked | -- | (no button)   "0 active of 1"
+4. Verifier's dashboard       ->  Holders you can verify: 0
+5. Verifier verifies again    ->  ACCESS_DENIED
+                                  "You do not currently have permission to verify this
+                                   identity. The holder must grant you access first."
+```
+
+Nothing about the credential changed — the same document, the same hash, the same signature,
+still anchored on the same chain. Only the holder's decision changed, and that alone stopped
+the verification. That is the argument of the whole project in one sequence.
+
+**Bug found and fixed during the browser test.** `TransactionStatus` showed a fixed list of
+five steps, so granting and revoking displayed **"✓ Preparing document"** as *completed* —
+even though neither flow prepares a document. A progress indicator that claims a step
+happened when it did not is worse than no indicator at all. The step list is now per-flow:
+registration and issuance show all five, access changes show four. Re-checked in the browser:
+4 steps, starting at "Waiting for your wallet".
+
+**Known issues.**
+1. Re-granting after a revocation clears the `revoked` flag on the same row, so the Access
+   page shows one row per verifier rather than a full history of every grant and revocation.
+   The individual transactions remain on-chain and in the audit log; only the table is
+   collapsed. Acceptable for a prototype, worth naming in the report.
+2. Revocation is per-verifier. There is no "revoke everything" button; a holder with many
+   verifiers would revoke each in turn, each costing a separate transaction.
+
+**Next step.** Phase 12 — the audit log, surfacing the activity feed that has been written
+throughout on every dashboard.

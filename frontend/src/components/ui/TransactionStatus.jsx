@@ -24,7 +24,7 @@ import './TransactionStatus.css'
  *   single spinner would leave someone staring at a frozen screen not knowing which.
  */
 
-const STEPS = [
+const ALL_STEPS = [
   { key: 'preparing', label: 'Preparing document', hint: 'Calculating the fingerprint and storing the document.' },
   { key: 'wallet', label: 'Waiting for your wallet', hint: 'Please confirm the transaction in MetaMask.' },
   { key: 'submitted', label: 'Transaction submitted', hint: 'Waiting for the network to include it in a block.' },
@@ -32,7 +32,7 @@ const STEPS = [
   { key: 'confirmed', label: 'Confirmed', hint: 'The record is now on the blockchain.' },
 ]
 
-export default function TransactionStatus({ status, transactionHash, error, onRetry }) {
+export default function TransactionStatus({ status, transactionHash, error, onRetry, steps }) {
   if (!status) return null
 
   if (status === 'failed') {
@@ -50,13 +50,26 @@ export default function TransactionStatus({ status, transactionHash, error, onRe
     )
   }
 
-  const currentIndex = STEPS.findIndex((step) => step.key === status)
+  // WHY IS THE STEP LIST CONFIGURABLE?
+  //   Not every workflow does every step. Registering an identity and issuing a credential
+  //   both hash a document and store it on IPFS, so they start at "Preparing document".
+  //   Granting and revoking access move no document at all — they are purely a permission
+  //   written to the chain.
+  //
+  //   Showing a fixed list meant those flows displayed "✓ Preparing document" as COMPLETED
+  //   when no document had been prepared. A progress indicator that claims a step happened
+  //   when it did not is worse than no indicator, so each caller says which steps apply.
+  const visibleSteps = steps
+    ? ALL_STEPS.filter((step) => steps.includes(step.key))
+    : ALL_STEPS
+
+  const currentIndex = visibleSteps.findIndex((step) => step.key === status)
 
   return (
     // role="status" is the polite form: announced when convenient, without interrupting.
     <div className="tx" role="status">
       <ol className="tx__steps">
-        {STEPS.map((step, index) => {
+        {visibleSteps.map((step, index) => {
           // Each step is one of three things, and each is shown with a SYMBOL as well as a
           // colour, so the state is never conveyed by colour alone.
           const state =

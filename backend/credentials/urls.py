@@ -9,6 +9,7 @@
     GET  /api/credentials/verifiers/  verifiers a holder can grant access to
     GET  /api/credentials/access/     the holder's access grants
     POST /api/credentials/access/     record a grant after MetaMask confirms it
+    POST /api/credentials/access/revoke/  record a revocation (Flow E)
 """
 
 from django.urls import path
@@ -20,6 +21,7 @@ from .views import (
     issued_credentials_view,
     my_credentials_view,
     prepare_view,
+    revoke_access_view,
     verifiers_view,
 )
 
@@ -31,4 +33,5 @@ urlpatterns = [
     path("issued/", issued_credentials_view, name="credential-issued"),
     path("verifiers/", verifiers_view, name="access-verifiers"),
     path("access/", access_view, name="access-list"),
+    path("access/revoke/", revoke_access_view, name="access-revoke"),
 ]

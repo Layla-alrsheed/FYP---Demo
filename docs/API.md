@@ -522,6 +522,40 @@ verifier, or the holder has no registered identity; `403` wrong role.
 
 ---
 
+## Revocation — Flow E (Phase 11)
+
+### `POST /api/credentials/access/revoke/`
+
+**Purpose.** Record a revocation after MetaMask has confirmed it.
+**Auth.** Required. **Role.** HOLDER.
+
+```json
+{ "verifier_address": "0x90f7...b906", "transaction_hash": "0x8f2a...c31d" }
+```
+
+**Four checks, mirroring the grant flow and trusting the browser for none of it:**
+
+1. The transaction was mined **and succeeded**.
+2. It was sent **from this holder's wallet**.
+3. The contract's `AccessRevoked` **event** names this verifier.
+4. **`hasAccess()` now returns false.**
+
+That last check is the one that matters. Recording a revocation that did not really take
+effect would show the holder a reassuring "Revoked" while the verifier could still verify
+them — the holder would believe they were protected when they were not.
+
+Submitting the earlier *grant* transaction here is refused, because it carries no
+`AccessRevoked` event.
+
+**Response `200`** — the updated grant, with `status: "Revoked"`.
+**Errors:** `400` no such grant, already revoked, or any check failed; `403` wrong role.
+
+**Only the holder can call this.** The contract keys permissions on `msg.sender`, so the
+holder is the only address that can withdraw their own. Granting access again afterwards
+simply writes a new expiry over the zeroed one — revocation is not a one-way door.
+
+---
+
 ## Verification — Flow D (Phase 10)
 
 Verification is **read-only**: nothing is written to the blockchain, so there is no MetaMask
@@ -604,7 +638,6 @@ Failures are included deliberately: a rejected verification is evidence too.
 
 | Endpoint | Phase | Purpose |
 | --- | --- | --- |
-| `POST /api/credentials/access/revoke/` | 11 | Record a revocation after MetaMask confirms it |
 | `GET /api/verification/activity/` | 12 | The shared activity feed for all three roles |
 
 ---
@@ -630,6 +663,7 @@ Failures are included deliberately: a rejected verification is evidence too.
 | `GET` | `/api/credentials/verifiers/` | ✓ | HOLDER |
 | `GET` | `/api/credentials/access/` | ✓ | HOLDER |
 | `POST` | `/api/credentials/access/` | ✓ | HOLDER |
+| `POST` | `/api/credentials/access/revoke/` | ✓ | HOLDER |
 | `GET` | `/api/verification/holders/` | ✓ | VERIFIER |
 | `POST` | `/api/verification/verify/` | ✓ | VERIFIER |
 | `GET` | `/api/verification/history/` | ✓ | VERIFIER |

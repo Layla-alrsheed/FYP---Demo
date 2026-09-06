@@ -201,3 +201,108 @@ def get_grants_for_holder(holder):
     `revoked` and `expires_at` by the model — see AccessGrant.display_status.
     """
     return AccessGrant.objects.filter(holder=holder).select_related("verifier", "holder")
+
+
+def check_can_revoke(holder, verifier_address):
+    """The checks that run BEFORE the holder is asked to approve a revocation."""
+    verifier = User.objects.filter(wallet_address=verifier_address.lower()).first()
+    if verifier is None:
+        raise AccessError("That verifier does not have an account in the system.")
+
+    grant = AccessGrant.objects.filter(holder=holder, verifier=verifier).first()
+    if grant is None:
+        raise AccessError("You have not granted access to that verifier.")
+
+    if grant.revoked:
+        raise AccessError("You have already revoked this verifier's access.")
+
+    return verifier, grant
+
+
+def confirm_revoke(holder, verifier_address, transaction_hash):
+    """Verify a revocation transaction on-chain, then record it — Flow E.
+
+    WHY THIS FLOW MATTERS MORE THAN IT LOOKS
+        Granting access is a promise a system can make cheaply. Being able to TAKE IT BACK,
+        unilaterally and immediately, is what makes the promise mean anything. A holder needs
+        nobody's cooperation to do this — not the verifier's, not an administrator's, not
+        ours. The contract keys the permission on msg.sender, so the holder is the only
+        address that can withdraw it.
+
+        This is the step the FYP demonstration ends on, and it is the clearest single answer
+        to "how is this better than a database?".
+
+    FOUR CHECKS, mirroring the grant flow, none of which trusts the browser.
+    """
+    verifier, grant = check_can_revoke(holder, verifier_address)
+
+    # ---- 1. Did the transaction succeed? ------------------------------------------------
+    try:
+        receipt = blockchain.require_successful_transaction(transaction_hash)
+    except BlockchainError as error:
+        raise AccessError(
+            "The blockchain transaction could not be confirmed. Please try again.",
+            detail=error.detail,
+        ) from error
+
+    # ---- 2. Was it sent by THIS holder? -------------------------------------------------
+    # Without this, anyone could take a revocation transaction off the public chain and
+    # submit it as their own, making our records show a permission as withdrawn when the
+    # holder never withdrew it.
+    if receipt["from_address"] != holder.wallet_address.lower():
+        raise AccessError(
+            "That transaction was not sent from your wallet.",
+            detail=f"tx from {receipt['from_address']}, holder is {holder.wallet_address}",
+        )
+
+    # ---- 3. What did the contract actually record? ---------------------------------------
+    try:
+        event = blockchain.get_event_from_transaction(transaction_hash, "AccessRevoked")
+    except BlockchainError as error:
+        raise AccessError(error.message, detail=error.detail) from error
+
+    if event is None:
+        raise AccessError(
+            "That transaction did not revoke access.",
+            detail=f"no AccessRevoked event in {transaction_hash}",
+        )
+
+    if event["verifier"].lower() != verifier.wallet_address:
+        raise AccessError(
+            "The revocation on the blockchain is for a different verifier.",
+            detail=f"event verifier {event['verifier']}, submitted {verifier.wallet_address}",
+        )
+
+    # ---- 4. Is the access ACTUALLY gone? --------------------------------------------------
+    # THE CHECK THAT MATTERS MOST HERE. Recording a revocation that did not really take
+    # effect would show the holder a reassuring "Revoked" while the verifier could still
+    # verify them — the worst possible failure for this flow, because the holder would
+    # believe they were protected when they were not.
+    try:
+        if blockchain.has_access(holder.wallet_address, verifier.wallet_address):
+            raise AccessError(
+                "The access has not actually been revoked on the blockchain.",
+                detail="hasAccess() still returns True after the revoke transaction",
+            )
+    except BlockchainError as error:
+        raise AccessError(error.message, detail=error.detail) from error
+
+    # ---- Save ----------------------------------------------------------------------------
+    with db_transaction.atomic():
+        grant.revoked = True
+        grant.revoked_tx_hash = transaction_hash
+        grant.save(update_fields=["revoked", "revoked_tx_hash"])
+
+        AuditLog.record(
+            actor=holder,
+            target=verifier,
+            action=AuditLog.Action.ACCESS_REVOKED,
+            detail=f"Access revoked from {verifier.short_address}",
+            transaction_hash=transaction_hash,
+        )
+
+    logger.info(
+        "Access revoked: %s -> %s", holder.wallet_address, verifier.wallet_address
+    )
+
+    return grant

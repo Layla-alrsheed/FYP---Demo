@@ -14,7 +14,9 @@ import { formatDate } from '../../lib/format'
 import { WalletError } from '../../lib/wallet'
 
 /**
- * HolderAccess — who can currently verify this Holder's identity (Flow C).
+ * HolderAccess — who can currently verify this Holder's identity.
+ *
+ * Two workflows live on this page: granting access (Flow C) and revoking it (Flow E).
  *
  * WHY THIS IS THE MOST IMPORTANT PAGE IN THE APPLICATION
  *   The whole argument of the project is that the USER controls their identity, not an
@@ -31,6 +33,16 @@ import { WalletError } from '../../lib/wallet'
  *     contract.grantAccess(verifier, durationSeconds)   MetaMask; the holder approves
  *              |
  *     POST /api/credentials/access/   Django verifies on-chain, then records it
+ *
+ * REVOKING (Flow E) is the same shape, and is the step the FYP demonstration ends on:
+ *
+ *     contract.revokeAccess(verifier)         MetaMask; the holder approves
+ *              |
+ *     POST /api/credentials/access/revoke/    Django confirms hasAccess() is now false
+ *
+ *   Nothing about the credential changes — same document, same hash, same signature, still
+ *   anchored on the same chain. Only the holder's decision changes, and that alone stops the
+ *   verification. That is the whole argument of the project.
  *
  * WHY DOES DJANGO NOT RECEIVE THE DURATION?
  *   Because it reads the resulting expiry from the contract's own AccessGranted event. If
@@ -62,6 +74,9 @@ export default function HolderAccess() {
   const [verifierAddress, setVerifierAddress] = useState('')
   const [durationDays, setDurationDays] = useState('7')
   const [showConfirm, setShowConfirm] = useState(false)
+
+  // The grant this holder is about to revoke, if any.
+  const [revoking, setRevoking] = useState(null)
 
   const [txStatus, setTxStatus] = useState(null)
   const [txHash, setTxHash] = useState(null)
@@ -134,6 +149,51 @@ export default function HolderAccess() {
     }
   }
 
+  /**
+   * Withdraw a verifier's access — Flow E.
+   *
+   * WHY THIS IS THE MOST IMPORTANT BUTTON IN THE APPLICATION
+   *   Granting access is a promise any system can make cheaply. Being able to TAKE IT BACK,
+   *   unilaterally and immediately, is what makes the promise mean anything. The holder needs
+   *   nobody's cooperation here — not the verifier's, not an administrator's, not ours.
+   *
+   *   The contract keys permissions on msg.sender, so the holder is the only address that
+   *   can withdraw their own. This is the step the FYP demonstration ends on.
+   */
+  async function handleRevoke() {
+    const grant = revoking
+    setRevoking(null)
+    setTxError(null)
+    setTxHash(null)
+
+    try {
+      // Read-only work is done; this is a state change, so it needs a transaction.
+      setTxStatus('wallet')
+      const contract = await getContract(token)
+      const transaction = await contract.revokeAccess(grant.verifier_address)
+
+      setTxStatus('submitted')
+      setTxHash(transaction.hash)
+      await transaction.wait()
+
+      setTxStatus('confirming')
+      await api.post('/credentials/access/revoke/', {
+        verifier_address: grant.verifier_address,
+        transaction_hash: transaction.hash,
+      }, token)
+
+      setTxStatus('confirmed')
+      await load()
+    } catch (error) {
+      setTxError(
+        error instanceof ApiError || error instanceof WalletError
+          ? error.message
+          : describeContractError(error),
+      )
+      setTxStatus('failed')
+    }
+  }
+
   function reset() {
     setTxStatus(null)
     setTxError(null)
@@ -166,6 +226,9 @@ export default function HolderAccess() {
               transactionHash={txHash}
               error={txError}
               onRetry={reset}
+              // Granting and revoking move no document, so the "Preparing document" step
+              // does not apply and must not be shown as completed.
+              steps={['wallet', 'submitted', 'confirming', 'confirmed']}
             />
             {txStatus === 'confirmed' && (
               <div style={{ marginTop: 'var(--space-4)' }}>
@@ -203,6 +266,7 @@ export default function HolderAccess() {
                   <th>Verifier</th>
                   <th>Access</th>
                   <th>Expires</th>
+                  <th><span className="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -221,6 +285,16 @@ export default function HolderAccess() {
                     {/* An expiry is meaningless once access has been revoked — showing a
                         future date next to "Revoked" would be contradictory. */}
                     <td>{grant.revoked ? '—' : formatDate(grant.expires_at)}</td>
+                    <td>
+                      {/* Only a live permission can be withdrawn. An expired or already
+                          revoked grant has nothing left to revoke, and offering the button
+                          would invite a transaction the contract rejects. */}
+                      {grant.is_active && !txStatus && (
+                        <Button variant="danger" onClick={() => setRevoking(grant)}>
+                          Revoke
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -274,6 +348,30 @@ export default function HolderAccess() {
             />
           </>
         )}
+      </Modal>
+
+      {/* Revoking is irreversible and changes who can see the holder's identity, so it
+          gets its own confirmation naming exactly who is losing access. The UI brief asks
+          for this wording: state the consequence, not just "are you sure?". */}
+      <Modal
+        open={Boolean(revoking)}
+        title="Revoke access?"
+        onClose={() => setRevoking(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRevoking(null)}>Cancel</Button>
+            <Button variant="danger" onClick={handleRevoke}>Revoke Access</Button>
+          </>
+        }
+      >
+        <p>
+          <strong>{revoking?.verifier_name || revoking?.verifier_short}</strong> will no longer
+          be able to verify your identity.
+        </p>
+        <p>
+          This takes effect immediately. You can grant access again later if you want to.
+          MetaMask will ask you to confirm the transaction.
+        </p>
       </Modal>
 
       {/* Step 2: confirm. Required by the UI brief before any irreversible action, and this

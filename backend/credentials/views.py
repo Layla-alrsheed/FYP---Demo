@@ -10,6 +10,7 @@ Credential endpoints — Flow B.
     GET  /api/credentials/verifiers/ verifiers a holder can grant access to
     GET  /api/credentials/access/    the holder's access grants
     POST /api/credentials/access/    record a grant after MetaMask confirms it
+    POST /api/credentials/access/revoke/  record a revocation (Flow E)
 """
 
 import logging
@@ -22,7 +23,13 @@ from rest_framework.response import Response
 from accounts.permissions import IsHolder, IsIssuer
 from ipfs.exceptions import IPFSError
 
-from .access import AccessError, confirm_grant, get_grants_for_holder, get_verifiers
+from .access import (
+    AccessError,
+    confirm_grant,
+    confirm_revoke,
+    get_grants_for_holder,
+    get_verifiers,
+)
 from .serializers import (
     AccessGrantSerializer,
     ConfirmGrantSerializer,
@@ -243,3 +250,44 @@ def access_view(request):
         return Response({"message": error.message}, status=status.HTTP_400_BAD_REQUEST)
 
     return Response(AccessGrantSerializer(grant).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsHolder])
+def revoke_access_view(request):
+    """Record a revocation after MetaMask has confirmed it — Flow E.
+
+    Request   POST { verifier_address, transaction_hash }
+    Auth      required   Role  HOLDER
+    Response  200 the updated grant
+              400 any check failed
+
+    WHY THE HOLDER, AND ONLY THE HOLDER
+        The contract keys permissions on msg.sender, so only the identity's owner can
+        withdraw access to it. They need nobody's cooperation — not the verifier's, not an
+        administrator's, not ours. Being able to take a permission back, unilaterally and
+        immediately, is what makes granting it mean anything.
+
+    THE CHECK THAT MATTERS MOST here is the last one in confirm_revoke: that hasAccess() now
+    returns False. Recording a revocation that did not really take effect would show the
+    holder a reassuring "Revoked" while the verifier could still verify them — the worst
+    failure this flow could have, because the holder would believe they were protected.
+    """
+    serializer = ConfirmGrantSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(
+            {"message": _first_error(serializer), "errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        grant = confirm_revoke(
+            holder=request.user,
+            verifier_address=serializer.validated_data["verifier_address"],
+            transaction_hash=serializer.validated_data["transaction_hash"],
+        )
+    except AccessError as error:
+        logger.warning("Revoke refused for %s: %s", request.user.wallet_address, error.detail)
+        return Response({"message": error.message}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response(AccessGrantSerializer(grant).data)
