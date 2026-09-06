@@ -146,6 +146,23 @@ authority for a security decision.
 
 ---
 
+## The acceptance test
+
+`scripts/acceptance_test.py` runs the five workflows against the system as it will be
+demonstrated — real server, real contract, real Pinata, real database — with three wallets
+that sign and transact exactly as MetaMask does.
+
+```bash
+backend/venv/Scripts/python.exe scripts/acceptance_test.py --reset
+```
+
+It is the demonstration rehearsed in script form. **Run it before the defence; if it passes,
+the demo will work.** `--reset` clears the workflow data first and never touches user accounts.
+
+Last full run on a clean chain: **38 of 38 checks passed.**
+
+---
+
 ## Browser verification
 
 Automated tests cover the API and the contract. Every workflow was **also** driven through the

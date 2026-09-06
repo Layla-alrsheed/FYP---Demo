@@ -18,7 +18,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 11 | Revocation (Flow E) | [x] |
 | 12 | Audit log | [x] |
 | 13 | Security and validation | [x] |
-| 14 | Final testing | [ ] |
+| 14 | Final testing | [x] |
 | 15 | Demonstration preparation | [ ] |
 
 ---
@@ -944,5 +944,82 @@ adding the uniqueness constraint.
 unencrypted IPFS documents; unpaginated activity feed; verification uses the newest credential
 because the UI has no chooser.
 
-**Next step.** Phase 14 — final testing: run the five workflows end to end as a single
-scripted pass, on a clean chain.
+**Next step.** Phase 14 — final testing.
+
+---
+
+## Phase 14 — Final testing `[x]`
+
+**Objective.** Run the five workflows end to end against the system as it will actually be
+demonstrated, on a clean chain, and leave behind something repeatable.
+
+**What was built.** `scripts/acceptance_test.py` — the demonstration rehearsed in script form.
+
+It differs from `manage.py test` in a way that matters: the unit tests run against a throwaway
+database and a contract they deploy themselves. This runs against the **real** Django server
+over HTTP, the **real** deployed contract, **real** Pinata and the **real** database. Three
+wallets hold real private keys and sign the login nonce, sign credentials and send
+transactions exactly as MetaMask does, so every code path the demo uses is exercised.
+
+```bash
+backend/venv/Scripts/python.exe scripts/acceptance_test.py --reset
+```
+
+`--reset` clears identities, credentials, grants and logs first. It does **not** delete user
+accounts and never touches the admin account.
+
+**The run also rehearsed the Ganache-restart recovery**, deliberately. Ganache was stopped and
+restarted to get a chain at block 0 — which wiped the deployed contract, exactly as it will if
+it restarts before the defence. The recovery is three steps and took under a minute:
+
+```
+1.  blockchain/deploy.py                     redeploy; writes CONTRACT_ADDRESS to .env
+2.  manage.py authorize_issuer <address>     re-authorize the issuer on the new contract
+3.  restart Django                           so it reads the new address
+```
+
+**Result: 38 of 38 checks passed on a completely fresh chain.**
+
+| Test | Guide's expectation | Result |
+| --- | --- | --- |
+| 1. Registration | Identity exists on the blockchain and in the database | PASS — anchored hash and CID both match the uploaded document |
+| 2. Issuance | Credential exists and its hash is anchored | PASS — contract records the correct issuer; not revoked |
+| 3. Grant access | Verifier gains blockchain access | PASS — no access before, access after; expiry came from the contract |
+| 4. Verification | Valid identity returns VERIFIED | PASS — and the verifier receives a result, not the document |
+| 5. Revocation | Previously authorized verifier receives ACCESS_DENIED | PASS — and the credential still exists on-chain |
+
+The run also asserts that all five workflows appear in the holder's audit log, and that the
+holder can see **who** verified them.
+
+**Browser confirmation.** The Holder dashboard afterwards showed the whole demonstration as a
+single narrative, which is worth a screenshot in the report:
+
+```
+Identity status        Registered
+Credentials            2
+Active access grants   0     "Nobody can verify your identity."
+
+Recent activity
+  Company B verified your identity - ACCESS_DENIED
+  You revoked access from Company B
+  Company B verified your identity - VERIFIED
+  You granted access to Company B
+  University of Example issued you Student ID
+```
+
+**Two defects in the script itself, found and fixed.** A remedy hint was printed next to
+passing checks, which reads as though something failed — `check()` now takes a separate `hint`
+shown only on failure. An unused import was removed. Neither affected the system under test,
+but a test harness that reports confusingly is a liability of its own.
+
+**Unit tests.** 231 Django + 40 contract, all passing, unchanged by this phase.
+
+**Known issues.**
+1. Running the script twice without `--reset` issues a second credential, so the holder ends
+   with two. Harmless, and the script says so, but use `--reset` before the real demonstration.
+2. The script needs Ganache, Django and a deployed contract already running. It reports
+   clearly which is missing and how to fix it, rather than starting them itself — starting
+   services from a test script would hide exactly the setup problems it exists to catch.
+
+**Next step.** Phase 15 — demonstration preparation: the runbook, the demo accounts, and the
+exact sequence to follow on the day.
