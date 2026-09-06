@@ -1,5 +1,26 @@
-"""URL routes for the credentials app. Endpoints are added in the phase that needs them."""
+"""URL routes for the credentials app. Joined onto the "api/credentials/" prefix.
 
-from django.urls import path  # noqa: F401
+    GET  /api/credentials/           the signed-in user's credentials
+    GET  /api/credentials/holders/   registered holders (issuer only)
+    POST /api/credentials/prepare/   build + hash + store (issuer only)
+    POST /api/credentials/issue/     verify + save (issuer only)
+    GET  /api/credentials/issued/    what this issuer has issued
+"""
 
-urlpatterns = []
+from django.urls import path
+
+from .views import (
+    holders_view,
+    issue_view,
+    issued_credentials_view,
+    my_credentials_view,
+    prepare_view,
+)
+
+urlpatterns = [
+    path("", my_credentials_view, name="credential-list"),
+    path("holders/", holders_view, name="credential-holders"),
+    path("prepare/", prepare_view, name="credential-prepare"),
+    path("issue/", issue_view, name="credential-issue"),
+    path("issued/", issued_credentials_view, name="credential-issued"),
+]

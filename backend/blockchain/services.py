@@ -36,6 +36,7 @@ from web3 import Web3
 from web3.exceptions import ContractLogicError, Web3RPCError
 
 from .exceptions import (
+    BlockchainError,
     BlockchainUnavailable,
     ContractNotConfigured,
     TransactionFailed,
@@ -358,6 +359,49 @@ def get_transaction_receipt(tx_hash):
         "from_address": receipt["from"].lower(),
         "to_address": receipt["to"].lower() if receipt["to"] else None,
     }
+
+
+def get_event_from_transaction(tx_hash, event_name):
+    """Read one event out of a transaction's receipt. Returns its arguments, or None.
+
+    WHY DOES DJANGO NEED THIS?
+        Some facts only exist in the transaction's result. When an issuer issues a
+        credential, the contract assigns it an index in that holder's list — and the only
+        place that index appears is the CredentialIssued event.
+
+        We could instead read the holder's credential count and assume the newest one is
+        ours, but that is a guess: if two issuers issued at almost the same moment, the
+        newest might be someone else's. Reading the event tells us exactly which credential
+        THIS transaction created.
+
+    WHAT IS AN EVENT LOG, TECHNICALLY?
+        A record written into the receipt when the contract runs `emit`. It is stored on the
+        chain, cannot be altered afterwards, and — importantly — is produced by the CONTRACT,
+        not by the caller. So an event is trustworthy in a way that anything the browser
+        tells us is not.
+    """
+    w3 = get_web3()
+    contract = get_contract()
+
+    try:
+        receipt = w3.eth.get_transaction_receipt(tx_hash)
+    except Exception as error:
+        raise TransactionNotFound(detail=f"{tx_hash}: {error}") from error
+
+    event = getattr(contract.events, event_name, None)
+    if event is None:
+        raise BlockchainError(detail=f"The contract has no event called {event_name}")
+
+    # process_receipt walks the receipt's logs and decodes the ones matching this event's
+    # signature, using the ABI. Logs from other contracts are ignored.
+    logs = event().process_receipt(receipt)
+
+    if not logs:
+        return None
+
+    # dict() converts web3's AttributeDict into a plain dictionary, so callers do not need
+    # to know anything about web3's own types.
+    return dict(logs[0]["args"])
 
 
 def require_successful_transaction(tx_hash):

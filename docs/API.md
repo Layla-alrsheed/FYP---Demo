@@ -330,6 +330,109 @@ message, when the correct response is the empty state inviting them to register.
 
 ---
 
+## Credentials — Flow B (Phase 8)
+
+Issuance is three steps, and involves **two** MetaMask prompts that do different things:
+
+```
+POST /api/credentials/prepare/   build the JSON, hash it, store on IPFS
+signMessage(signing_message)     MetaMask: SIGN the credential   (no gas -> authenticity)
+contract.issueCredential(...)    MetaMask: SEND a transaction    (gas    -> integrity)
+POST /api/credentials/issue/     Django verifies everything, then saves
+```
+
+### `GET /api/credentials/holders/`
+
+**Purpose.** Registered holders the issuer can issue to.
+**Auth.** Required. **Role.** ISSUER.
+
+**Response `200`** — `{ "holders": [ { wallet_address, short_address, display_name } ] }`
+
+Only holders who have completed Flow A appear: a credential must attach to a registered
+identity, and the contract refuses otherwise. Only addresses and display names are returned —
+never another user's hashes, CIDs or credentials.
+
+---
+
+### `POST /api/credentials/prepare/`
+
+**Purpose.** Build the credential document, hash it, store it on IPFS.
+**Auth.** Required. **Role.** ISSUER.
+
+```json
+{ "holder_address": "0x7099…79c8", "credential_type": "Student ID",
+  "credential_data": { "student_number": "44012345" } }
+```
+
+**Response `200`**
+
+```json
+{ "credential_hash": "fe4d5d0e…9099", "ipfs_cid": "QmSchm…6ebE",
+  "signing_message": "Issue credential
+
+Holder: 0x7099…
+Type: Student ID
+Credential hash: fe4d…",
+  "credential": { … } }
+```
+
+`signing_message` is the exact text MetaMask must sign, and comes from the server so the
+frontend cannot accidentally sign something slightly different — a signature is only valid for
+the precise bytes signed. It is deliberately rebuildable from stored fields (holder, type,
+hash) so verification can reconstruct it months later.
+
+**Errors:** `400` the issuer is not authorized **on the contract**, the holder is not
+registered, or the issuer is issuing to themselves. `403` wrong role. `503` IPFS unavailable.
+
+Nothing is saved here.
+
+---
+
+### `POST /api/credentials/issue/`
+
+**Purpose.** Verify the transaction and the signature, then save.
+**Auth.** Required. **Role.** ISSUER.
+
+Body: `holder_address`, `credential_type`, `credential_data`, `credential_hash`, `ipfs_cid`,
+`signature`, `transaction_hash`.
+
+**Five checks, none of which trusts the browser:**
+
+1. The transaction was mined **and succeeded**.
+2. It was sent **from this issuer's wallet**.
+3. The contract's own `CredentialIssued` **event** says which credential was created and for
+   whom. The event comes from the contract, not the caller — that is why it can be trusted.
+4. The **anchored hash and CID** match what we are about to store.
+5. The **signature recovers to this issuer**, and that address is authorized on-chain.
+
+**Response `201`** — the created credential. **Errors:** `400` any check failed; `403` role.
+
+---
+
+### `GET /api/credentials/`
+
+**Purpose.** The signed-in user's own credentials.
+**Auth.** Required. **Role.** Any.
+
+**Response `200`** — `{ "credentials": [...] }`
+
+The queryset is filtered by `request.user` and the endpoint takes **no holder parameter**, so
+asking for someone else's credentials cannot even be expressed.
+
+---
+
+### `GET /api/credentials/issued/`
+
+**Purpose.** What this issuer has issued — their accountability record.
+**Auth.** Required. **Role.** ISSUER.
+
+**Response `200`** — `{ "credentials": [...], "holder_count": n, "issued_count": n }`
+
+The two counts feed the issuer dashboard. They come from the same queries as the tables, so
+no number on screen is invented.
+
+---
+
 ## Endpoints added in later phases
 
 | Endpoint | Phase |

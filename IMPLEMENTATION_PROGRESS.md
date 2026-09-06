@@ -12,7 +12,7 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` complete · `[!]` bl
 | 5 | Django ↔ blockchain integration | [x] |
 | 6 | IPFS integration | [x] |
 | 7 | Identity registration (Flow A) | [x] |
-| 8 | Credential issuance (Flow B) | [ ] |
+| 8 | Credential issuance (Flow B) | [x] |
 | 9 | Grant access (Flow C) | [ ] |
 | 10 | Verification (Flow D) | [ ] |
 | 11 | Revocation (Flow E) | [ ] |
@@ -488,6 +488,83 @@ it only appears when a real chain error reaches a real screen.
    9 supply real numbers. Showing "0" for something we cannot yet count would present a guess
    as a fact.
 
-**Next step.** Phase 8 — credential issuance (Flow B). The issuer wallet
-`0x8baE8613674ca4F05dE892363F9C8D4C8d6175a7` is already authorized on-chain but still needs a
-Django account with the ISSUER role.
+**Next step.** Phase 8 — credential issuance (Flow B).
+
+---
+
+## Phase 8 — Credential issuance, Flow B `[x]`
+
+**Objective.** An authorized issuer creates a credential, signs it, and anchors its hash on
+the blockchain; the holder then sees it.
+
+**The new idea in this phase: digital signatures.** Phase 7 gave us *integrity* — a hash
+proves a document has not changed. That is not enough on its own: anyone could invent a
+credential, hash it, and anchor it, and the hash would match perfectly. It would prove only
+that the document had not changed since the forger wrote it.
+
+A signature adds *authenticity* — proof of **who** issued it. Together they answer the only
+question that matters: "did this specific organization issue this specific document, and is
+this it, unaltered?" Students should be able to explain why neither property alone suffices.
+
+**Why the issuer signs in MetaMask rather than Django signing for them.** The signature *is*
+the issuer's authority. If Django held an issuer key, anyone who compromised the server could
+forge credentials from any issuer. Keeping the key in MetaMask means an issuer's power never
+leaves their own device.
+
+**Why there are two MetaMask prompts.** They do different things:
+
+| | What it does | Cost | Proves |
+| --- | --- | --- | --- |
+| Sign a message | Produces the signature over the credential hash | No gas | Authenticity |
+| Send a transaction | Writes the hash on-chain | Gas | Integrity |
+
+**Files created.** `credentials/{services,serializers,views,urls}.py`,
+`frontend/src/lib/format.js`, and rewrites of `IssuerIssue.jsx`, `IssuerCredentials.jsx`,
+`IssuerHolders.jsx`, `IssuerDashboard.jsx` and `HolderCredentials.jsx`. Added
+`blockchain.get_event_from_transaction()`.
+
+**Why read the contract's event rather than the credential count.** The credential's index
+exists only in the `CredentialIssued` event. Reading the holder's count and assuming the
+newest is ours would be a guess — if two issuers issued at almost the same moment, the newest
+might be someone else's. An event is written by the **contract**, which is exactly why it can
+be trusted when the browser cannot.
+
+**Tests.** **142 backend tests pass** (up from 116). The 26 new ones centre on signatures:
+a genuine signature recovers to the signer; a forged one recovers to the *attacker's* address,
+not the issuer's; and the signature is bound to the credential hash, the holder **and** the
+type, so a signature collected for one credential cannot be moved to another. Also proven:
+an issuer whose Django role is ISSUER but who is **not authorized on the contract** is still
+refused; a holder cannot issue; an issuer cannot issue to themselves (which would collapse
+the SSI trust triangle into self-assertion); and a real transaction that was *not* an issuance
+is rejected because it carries no `CredentialIssued` event.
+
+**Gate — met, verified in a real browser.** Two wallet proxies stood in for MetaMask (one per
+role, each holding a real key), so the app's own code path ran unchanged. The issuer signed
+and sent, and the holder then saw the credential:
+
+```
+transaction states: Preparing document -> Waiting for your wallet -> Confirming -> Confirmed
+
+INTEGRITY    re-downloaded from IPFS, recomputed SHA-256
+             fe4d5d0ece8b32e2c312f7ac3c53c5e27b8e1ec88bafaa693d26ed1c37b49099
+             == anchored hash on-chain                                    True
+AUTHENTICITY signature recovers to 0x3c44...93bc == issuer wallet         True
+             that signer is authorized on the contract                    True
+holder's Credentials page: Student ID | University of Example | Valid | 06 Sept 2026
+```
+
+**Ganache restarted mid-phase and wiped the chain.** This is the known Quickstart behaviour,
+and it is worth recording that it happened in practice: the contract was gone and the database
+still referenced it. Recovery was to redeploy, re-authorize the issuer, and re-anchor the
+holder's identity using the hash and CID already stored, so database and chain agreed again.
+**This must be in the demo runbook** — if Ganache restarts between rehearsal and presentation,
+the demo is broken until those steps are repeated.
+
+**Known issues.**
+1. Ganache's Quickstart wipes deployed contracts and all on-chain state. Any stored credential
+   then points at a contract that no longer exists. Recovery requires redeploying and
+   re-anchoring; credentials cannot be restored, only reissued.
+2. The issuer's display name is stored in Django only, not on-chain. A verifier trusts the
+   *address*; the name is a convenience for the UI — worth stating plainly in the report.
+
+**Next step.** Phase 9 — granting a verifier time-limited access (Flow C).
