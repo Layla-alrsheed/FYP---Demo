@@ -6,6 +6,7 @@ REM
 REM  It starts, in the only order that works:
 REM     1. Ganache        (the blockchain)          http://127.0.0.1:7545
 REM     2. deploy.py      (the smart contract)      writes CONTRACT_ADDRESS
+REM     2.5 migrations    (the database schema)     keeps Django in step
 REM     3. Django         (the backend API)         http://127.0.0.1:8000
 REM     4. Vite           (the React frontend)      http://localhost:5173
 REM     5. prepare_demo   (accounts + clean slate)
@@ -15,6 +16,17 @@ REM  time, so the contract must be redeployed onto it; Django must start AFTER
 REM  the deployment because it reads CONTRACT_ADDRESS from backend/.env at
 REM  startup; and prepare_demo.py talks to both Django and the chain, so it
 REM  runs last.
+REM
+REM  WHY MIGRATIONS ARE APPLIED HERE
+REM     A new migration file is only a DESCRIPTION of a schema change. Until
+REM     `manage.py migrate` runs, the database does not actually have the new
+REM     column — and any view that reads it fails with a 500 at the moment a
+REM     user clicks. That exact failure showed up during testing on a machine
+REM     that had pulled the role-request feature but never migrated.
+REM
+REM     Running it here means pulling the latest code and double-clicking
+REM     start.bat is genuinely all a teammate has to do. `--noinput` keeps it
+REM     from stopping to ask for confirmation.
 REM
 REM  Usage:  start.bat            normal run
 REM          start.bat /fresh     force a contract redeployment
@@ -122,6 +134,17 @@ if errorlevel 1 (
 )
 
 :contract_ready
+
+REM ---------------------------------------------------------- 2.5. migrations
+echo.
+echo [2.5/5] Database migrations
+"%PY%" "%ROOT%backend\manage.py" migrate --noinput
+if errorlevel 1 (
+    echo.
+    echo [FAIL] Migrations failed. Read the error above.
+    goto :fail
+)
+echo       migrations applied
 
 REM -------------------------------------------------------------- 3. Django
 echo.
