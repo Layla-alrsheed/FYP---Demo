@@ -75,6 +75,25 @@ class User(AbstractBaseUser, PermissionsMixin):
         # A wallet that has authenticated but has not yet been given a role by the admin.
         UNASSIGNED = "UNASSIGNED", "Unassigned"
 
+    class RoleRequestStatus(models.TextChoices):
+        """حالة طلب الدور الذي اختاره المستخدم.
+
+        WHY A SEPARATE FIELD?
+            Before this field existed, an administrator assigned a role directly, and there
+            was no record of what the user had asked for. Now the user requests a role and
+            the administrator approves or rejects it — so we need to know which stage the
+            request has reached.
+
+        NONE     = لا يوجد طلب
+        PENDING  = الطلب قيد المراجعة
+        APPROVED = تمت الموافقة
+        REJECTED = تم الرفض
+        """
+        NONE = "NONE", "No request"
+        PENDING = "PENDING", "Pending review"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
     # unique=True creates a database constraint: two rows can never share a wallet address.
     # This is the guarantee that one wallet is exactly one account.
     wallet_address = models.CharField(max_length=42, unique=True, db_index=True)
@@ -83,6 +102,28 @@ class User(AbstractBaseUser, PermissionsMixin):
         max_length=16,
         choices=Role.choices,
         default=Role.UNASSIGNED,
+    )
+
+    # -----------------------------------------------------------------------------------
+    # Role request (added feature: the user picks a role, the admin approves it)
+    # -----------------------------------------------------------------------------------
+    # The role the user has ASKED FOR. It is deliberately separate from `role`: the user
+    # cannot grant themselves a role, and an administrator reviewing the request needs to
+    # see both what was asked for and what is currently in effect.
+    requested_role = models.CharField(
+        max_length=16,
+        choices=Role.choices,
+        default=Role.UNASSIGNED,
+        help_text="الدور الذي اختاره المستخدم، بانتظار موافقة المشرف.",
+    )
+
+    # Where the request has got to. The frontend reads this to decide whether to show the
+    # role picker, a "pending review" screen, or the rejection notice.
+    role_request_status = models.CharField(
+        max_length=16,
+        choices=RoleRequestStatus.choices,
+        default=RoleRequestStatus.NONE,
+        help_text="حالة طلب الدور: لا يوجد، قيد المراجعة، تمت الموافقة، مرفوض.",
     )
 
     class OrganizationType(models.TextChoices):
@@ -197,6 +238,43 @@ class User(AbstractBaseUser, PermissionsMixin):
         if len(self.wallet_address) < 12:
             return self.wallet_address
         return f"{self.wallet_address[:6]}...{self.wallet_address[-4:]}"
+
+    # -----------------------------------------------------------------------------------
+    # Role request helpers
+    # -----------------------------------------------------------------------------------
+
+    def has_pending_role_request(self):
+        """هل المستخدم عنده طلب قيد المراجعة؟
+
+        The endpoint uses this to refuse a second request, so a user cannot spam the admin
+        with role requests while the first one is still being reviewed.
+        """
+        return self.role_request_status == self.RoleRequestStatus.PENDING
+
+    def approve_role_request(self):
+        """ينقل requested_role إلى role ويعلّم الطلب كموافَق عليه.
+
+        Called from the Django admin action. The two writes happen together so the row can
+        never end up claiming APPROVED while `role` is still UNASSIGNED — a state the
+        frontend would render as "you have no role" despite the approval.
+        """
+        if self.requested_role == self.Role.UNASSIGNED:
+            raise ValueError("لا يوجد طلب دور للموافقة عليه.")
+
+        self.role = self.requested_role
+        self.role_request_status = self.RoleRequestStatus.APPROVED
+        self.save(update_fields=["role", "role_request_status"])
+
+    def reject_role_request(self):
+        """يرفض الطلب بدون تغيير role.
+
+        `requested_role` is cleared so a fresh request starts from a clean slate, and the
+        status is set to REJECTED so the frontend can show the rejection notice rather than
+        the picker again immediately.
+        """
+        self.requested_role = self.Role.UNASSIGNED
+        self.role_request_status = self.RoleRequestStatus.REJECTED
+        self.save(update_fields=["requested_role", "role_request_status"])
 
 
 class AuthNonce(models.Model):

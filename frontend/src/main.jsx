@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import './styles/RoleSelection.css'
 
 // The order matters: tokens must be loaded before global styles, because global.css uses
 // the variables that tokens.css defines.

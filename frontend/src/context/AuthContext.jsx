@@ -110,6 +110,41 @@ export function AuthProvider({ children }) {
   }
 
   /**
+   * Re-reads the user from the server on demand.
+   *
+   * WHY IS THIS NEEDED, GIVEN THE useEffect BELOW?
+   *   The effect runs once when the token changes — on startup, essentially. This can be
+   *   called at any moment afterwards. The role picker uses it immediately after submitting
+   *   a request: without it the user would have to reload the page by hand before the
+   *   waiting screen appeared, because nothing in the browser would know the status had
+   *   changed from NONE to PENDING.
+   *
+   * WHY DOES IT NOT SIGN THE USER OUT ON FAILURE?
+   *   Only a 401 means the session is genuinely over, and that is handled. Any other failure
+   *   is transient — the server may be restarting — and ending the session over it would
+   *   throw the user out for a problem that fixes itself. The current session is left
+   *   untouched and the caller receives null.
+   */
+  async function refreshUser() {
+    if (!token) return null
+
+    try {
+      const freshUser = await api.get('/auth/me/', token)
+      setSession((current) => {
+        const next = { ...current, user: freshUser }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+        return next
+      })
+      return freshUser
+    } catch (error) {
+      if (error?.status === 401) {
+        disconnect()
+      }
+      return null
+    }
+  }
+
+  /**
    * Re-reads the user from the server on startup.
    *
    * WHY, WHEN WE ALREADY SAVED THE USER AT LOGIN?
@@ -174,7 +209,7 @@ export function AuthProvider({ children }) {
     })
   }, [user])
 
-  const value = { user, token, refresh, signIn, disconnect, updateUser }
+  const value = { user, token, refresh, signIn, disconnect, updateUser, refreshUser }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

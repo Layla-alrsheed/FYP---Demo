@@ -6,6 +6,7 @@ import { homeFor } from './lib/routes'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import PendingRole from './pages/PendingRole'
+import RoleSelection from './pages/RoleSelection'   // ← جديد
 import Profile from './pages/Profile'
 
 import HolderDashboard from './pages/holder/HolderDashboard'
@@ -85,14 +86,29 @@ function RootRedirect() {
  * It needs its own route rather than being rendered inline by RequireAuth, so that the URL
  * honestly reflects what is on screen and the user can reload the page without being
  * bounced somewhere else.
+ *
+ * WHERE THE ROLE PICKER GOES
+ *   A wallet with no role and no request yet must land on the picker, not on the waiting
+ *   screen. Otherwise it would be told to wait for an approval it has not asked for.
+ *
+ *   Once a request is submitted the status becomes PENDING and the same route renders the
+ *   waiting screen instead. So this one route covers both halves of the flow, and the user
+ *   never has to navigate anywhere manually.
  */
 function PendingRoute() {
   const { user } = useAuth()
 
   if (!user) return <Navigate to="/login" replace />
+
   // Already approved — no reason to sit on this screen.
   if (user.role !== 'UNASSIGNED') return <Navigate to={homeFor(user.role)} replace />
 
+  // No request has been made yet. Ask the user what they want before asking them to wait.
+  if (!user.role_request_status || user.role_request_status === 'NONE') {
+    return <RoleSelection />
+  }
+
+  // PENDING or REJECTED — the waiting screen handles both and words itself accordingly.
   return <PendingRole />
 }
 

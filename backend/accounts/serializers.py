@@ -66,11 +66,19 @@ class UserSerializer(serializers.ModelSerializer):
         #
         # `profile_completed` is here because the frontend needs it on every page load to
         # decide whether to open the "tell us who you are" dialog.
+        #
+        # `requested_role` and `role_request_status` are here so the frontend can tell the
+        # difference between "this user has no role yet", "this user has asked for one and
+        # is waiting", and "this user's request was rejected". Without them, every
+        # unassigned wallet would look identical and the role picker would be shown again
+        # even while a request was already under review.
         fields = [
             "id",
             "wallet_address",
             "short_address",
             "role",
+            "requested_role",
+            "role_request_status",
             "display_name",
             "first_name",
             "last_name",
@@ -199,3 +207,27 @@ class ProfileSerializer(serializers.Serializer):
             )
 
         return attrs
+
+
+class RoleRequestSerializer(serializers.Serializer):
+    """Validates the body of POST /api/auth/request-role/.
+
+    WHY IS THERE NO `user` OR `status` FIELD HERE?
+        Because the caller must not be allowed to choose either. The user is taken from the
+        JWT, and the status is set by the view to PENDING — never sent from the browser.
+        A serializer that accepted them would let a modified frontend submit a request that
+        was already "approved".
+
+    WHY ONLY THREE CHOICES, AND NOT UNASSIGNED?
+        Because UNASSIGNED is not a role a person can ask to be given — it is the state of
+        having asked for nothing. Offering it would let a request mean "please make me
+        nothing", which the administrator could only treat as noise.
+    """
+
+    requested_role = serializers.ChoiceField(
+        choices=[
+            User.Role.HOLDER,
+            User.Role.ISSUER,
+            User.Role.VERIFIER,
+        ]
+    )

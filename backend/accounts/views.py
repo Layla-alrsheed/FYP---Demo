@@ -5,6 +5,7 @@ Authentication endpoints.
     POST /api/auth/login/                        submit the signature, receive a JWT
     GET  /api/auth/me/                           who am I? (requires the JWT)
     PUT  /api/auth/profile/                      save my name / institution
+    POST /api/auth/request-role/                 ask to be given a role
 
 WHAT DOES A VIEW DO HERE?
     Very little on purpose. It reads the request, hands the work to serializers.py
@@ -20,10 +21,12 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .models import User
 from .serializers import (
     LoginSerializer,
     NonceRequestSerializer,
     ProfileSerializer,
+    RoleRequestSerializer,
     UserSerializer,
 )
 from .services import AuthenticationFailed, create_nonce, verify_signature
@@ -195,3 +198,81 @@ def profile_view(request):
     logger.info("Profile updated for %s (%s)", user.wallet_address, user.role)
 
     return Response(UserSerializer(user).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def request_role_view(request):
+    """Let the signed-in user ask to be given a role.
+
+    Request     POST /api/auth/request-role/
+                { "requested_role": "HOLDER" }
+    Auth        required (any role — though in practice only UNASSIGNED users call it)
+    Response    200 { "status": "pending", "message": "...", "requested_role": "HOLDER" }
+                400 { "message": "..." }
+
+    THE POINT OF THIS ENDPOINT
+        It separates CHOOSING from GRANTING. The user says which role fits them — that is
+        information the administrator would otherwise have to guess — but the role is NOT
+        granted here. The administrator still approves or rejects it in the Django admin,
+        which is what keeps "the admin assigns roles" true.
+
+    WHY REFUSE IF THE USER ALREADY HAS A ROLE?
+        Because a role is not something a user should be able to change at will. If they
+        could, a Holder could promote themselves to Issuer and start issuing credentials,
+        and the whole point of separating the two would be lost. Changing a role once
+        granted is deliberately an administrative action, not a self-service one.
+
+    WHY REFUSE A SECOND PENDING REQUEST?
+        So the admin's review queue cannot be filled with duplicates. One outstanding
+        request at a time keeps the queue meaningful.
+
+    WHY IS THE ROLE READ FROM THE BODY BUT THE USER IS NOT?
+        The user is taken from `request.user`, which the JWT proves — a caller cannot claim
+        to be somebody else. The ROLE, by contrast, is exactly what the caller is being
+        asked to choose, so it has to come from the request.
+    """
+    user = request.user
+
+    # -- already has a role ---------------------------------------------------------------
+    # An assigned role is not self-service. If a user wants to change it, that is a
+    # conversation with the administrator, not an API call.
+    if user.role != User.Role.UNASSIGNED:
+        return Response(
+            {"message": "لديك دور بالفعل. لا يمكنك تقديم طلب جديد."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # -- a request is already waiting -----------------------------------------------------
+    if user.has_pending_role_request():
+        return Response(
+            {"message": "لديك طلب قيد المراجعة. يرجى الانتظار."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # -- the request itself ---------------------------------------------------------------
+    serializer = RoleRequestSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(
+            {
+                "message": "اختر دوراً صحيحاً (Holder, Issuer, Verifier).",
+                "errors": serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.requested_role = serializer.validated_data["requested_role"]
+    user.role_request_status = User.RoleRequestStatus.PENDING
+    user.save(update_fields=["requested_role", "role_request_status"])
+
+    logger.info(
+        "Role request: %s asked to be %s",
+        user.wallet_address,
+        user.requested_role,
+    )
+
+    return Response({
+        "status": "pending",
+        "message": "تم إرسال طلبك. سيتم مراجعته من قبل المشرف.",
+        "requested_role": user.requested_role,
+    })
