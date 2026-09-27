@@ -88,8 +88,17 @@ def heading(text):
 
 def main():
     parser = argparse.ArgumentParser(description="Prepare the system for a demonstration")
-    parser.add_argument("--check", action="store_true",
-                        help="Only report the state; change nothing")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Only report the state; change nothing",
+    )
+
+    parser.add_argument(
+        "--reset-local",
+        action="store_true",
+        help="Delete local Django mirror data. Never use this for normal startup.",
+    )
     args = parser.parse_args()
 
     sys.path.insert(0, str(PROJECT_DIR / "backend"))
@@ -223,7 +232,7 @@ def main():
             )
             did("authorized the issuer on the contract")
 
-    heading("4. CLEAN SLATE")
+    heading("4. LOCAL DATA")
 
     counts = {
         "identities": Identity.objects.count(),
@@ -233,15 +242,30 @@ def main():
         "activity entries": AuditLog.objects.count(),
     }
 
-    if not any(counts.values()):
-        ok("Nothing registered — ready to demonstrate from step 1")
-    elif args.check:
-        bad(f"Existing data: {', '.join(f'{v} {k}' for k, v in counts.items() if v)}",
-            "run without --check to clear it")
-    else:
-        for model in (VerificationRecord, AuditLog, AccessGrant, Credential, Identity):
+    existing = ", ".join(
+        f"{v} {k}" for k, v in counts.items() if v
+    )
+
+    if args.reset_local:
+        for model in (
+            VerificationRecord,
+            AuditLog,
+            AccessGrant,
+            Credential,
+            Identity,
+        ):
             model.objects.all().delete()
-        did("cleared identities, credentials, grants and logs (accounts kept)")
+
+        did("cleared local identities, credentials, grants and logs")
+
+    elif existing:
+        ok(f"Existing local data preserved: {existing}")
+
+    else:
+        ok("Local database is empty")
+
+    if args.check:
+        ok("Check-only mode: no local data was changed")
         print()
         print("   NOTE: on-chain state cannot be cleared — the blockchain is append-only.")
         print("   If this chain already has an identity for the demo holder, registration")

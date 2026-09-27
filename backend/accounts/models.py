@@ -210,7 +210,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         left untouched when there is nothing to derive one from, so this can never wipe a
         value a staff member typed by hand in the admin.
         """
-        if self.role == self.Role.HOLDER:
+        # Before approval, role is UNASSIGNED, so use requested_role.
+        effective_role = self.role
+        if effective_role == self.Role.UNASSIGNED:
+            effective_role = self.requested_role
+
+        if effective_role == self.Role.HOLDER:
             derived = f"{self.first_name} {self.last_name}".strip()
         else:
             derived = self.organization_name.strip()
@@ -263,7 +268,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
         self.role = self.requested_role
         self.role_request_status = self.RoleRequestStatus.APPROVED
-        self.save(update_fields=["role", "role_request_status"])
+        self.save(update_fields=["role", "role_request_status", "display_name"])
 
     def reject_role_request(self):
         """يرفض الطلب بدون تغيير role.
