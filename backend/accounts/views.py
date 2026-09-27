@@ -206,7 +206,11 @@ def request_role_view(request):
     """Let the signed-in user ask to be given a role.
 
     Request     POST /api/auth/request-role/
-                { "requested_role": "HOLDER" }
+                Holder              { "requested_role": "HOLDER",
+                                      "first_name": "Sara", "last_name": "Ahmed" }
+                Issuer / Verifier   { "requested_role": "ISSUER",
+                                      "organization_name": "Ministry of Health",
+                                      "organization_type": "GOVERNMENT" }
     Auth        required (any role — though in practice only UNASSIGNED users call it)
     Response    200 { "status": "pending", "message": "...", "requested_role": "HOLDER" }
                 400 { "message": "..." }
@@ -261,9 +265,22 @@ def request_role_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user.requested_role = serializer.validated_data["requested_role"]
+    data = serializer.validated_data
+    user.requested_role = data["requested_role"]
     user.role_request_status = User.RoleRequestStatus.PENDING
-    user.save(update_fields=["requested_role", "role_request_status"])
+
+    # Save the name with the request so the admin can see it.
+    user.first_name = data["first_name"]
+    user.last_name = data["last_name"]
+    user.organization_name = data["organization_name"]
+    user.organization_type = data["organization_type"]
+    user.profile_completed = True
+
+    user.save(update_fields=[
+        "requested_role", "role_request_status",
+        "first_name", "last_name", "organization_name", "organization_type",
+        "profile_completed", "display_name",
+    ])
 
     logger.info(
         "Role request: %s asked to be %s",

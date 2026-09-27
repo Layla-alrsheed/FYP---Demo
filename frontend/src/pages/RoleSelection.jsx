@@ -1,13 +1,29 @@
 import { useState } from 'react'
 import Button from '../components/ui/Button'
+import { Input, Select } from '../components/ui/Field'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../api/client'
+
+const ORGANIZATION_TYPES = [
+  { value: '', label: 'Select...' },
+  { value: 'GOVERNMENT', label: 'Government' },
+  { value: 'COMPANY', label: 'Company' },
+]
 
 export default function RoleSelection() {
   const { user, token, refreshUser, disconnect } = useAuth()
   const [selected, setSelected] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
+
+  // Name is sent with the role request so the admin can see it.
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [organizationName, setOrganizationName] = useState('')
+  const [organizationType, setOrganizationType] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+
+  const isHolder = selected === 'HOLDER'
 
   const roles = [
     {
@@ -27,17 +43,57 @@ export default function RoleSelection() {
     },
   ]
 
-  async function submitRequest() {
+  function validate() {
+    const found = {}
+    if (isHolder) {
+      if (!firstName.trim()) found.first_name = 'Enter your first name.'
+      if (!lastName.trim()) found.last_name = 'Enter your last name.'
+    } else {
+      if (!organizationName.trim()) found.organization_name = 'Enter the name of your institution.'
+      if (!organizationType) found.organization_type = 'Choose Government or Company.'
+    }
+    return found
+  }
+
+  async function submitRequest(event) {
+    event?.preventDefault()
     if (!selected) return
-    setSubmitting(true)
+
     setError(null)
+    const found = validate()
+    setFieldErrors(found)
+    if (Object.keys(found).length > 0) return
+
+    setSubmitting(true)
+
+    const body = isHolder
+      ? { requested_role: selected, first_name: firstName.trim(), last_name: lastName.trim() }
+      : {
+          requested_role: selected,
+          organization_name: organizationName.trim(),
+          organization_type: organizationType,
+        }
+
     try {
-      await api.post('/auth/request-role/', { requested_role: selected }, token)
+      await api.post('/auth/request-role/', body, token)
       await refreshUser()
     } catch (err) {
+      if (err?.detail?.errors) {
+        const serverErrors = {}
+        for (const [field, message] of Object.entries(err.detail.errors)) {
+          serverErrors[field] = Array.isArray(message) ? message[0] : String(message)
+        }
+        setFieldErrors(serverErrors)
+      }
       setError(err.message || 'Could not send your request.')
       setSubmitting(false)
     }
+  }
+
+  function chooseRole(value) {
+    setSelected(value)
+    setFieldErrors({})
+    setError(null)
   }
 
   return (
@@ -60,7 +116,7 @@ export default function RoleSelection() {
                 'role-selection__option' +
                 (selected === role.value ? ' role-selection__option--selected' : '')
               }
-              onClick={() => setSelected(role.value)}
+              onClick={() => chooseRole(role.value)}
               disabled={submitting}
             >
               <span className="role-selection__option-title">{role.title}</span>
@@ -68,6 +124,52 @@ export default function RoleSelection() {
             </button>
           ))}
         </div>
+
+        {selected && (
+          <form className="role-selection__details" onSubmit={submitRequest} noValidate>
+            {isHolder ? (
+              <>
+                <Input
+                  label="First name"
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  error={fieldErrors.first_name}
+                  maxLength={50}
+                  disabled={submitting}
+                />
+                <Input
+                  label="Last name"
+                  value={lastName}
+                  onChange={(event) => setLastName(event.target.value)}
+                  error={fieldErrors.last_name}
+                  maxLength={50}
+                  disabled={submitting}
+                />
+              </>
+            ) : (
+              <>
+                <Input
+                  label="Institution name"
+                  hint="For example: Ministry of Health, or Acme Bank."
+                  value={organizationName}
+                  onChange={(event) => setOrganizationName(event.target.value)}
+                  error={fieldErrors.organization_name}
+                  maxLength={100}
+                  disabled={submitting}
+                />
+                <Select
+                  label="Institution type"
+                  options={ORGANIZATION_TYPES}
+                  value={organizationType}
+                  onChange={(event) => setOrganizationType(event.target.value)}
+                  error={fieldErrors.organization_type}
+                  disabled={submitting}
+                />
+              </>
+            )}
+            <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+          </form>
+        )}
 
         {error && <p className="role-selection__error">{error}</p>}
 

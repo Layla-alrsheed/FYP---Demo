@@ -43,10 +43,12 @@ export default function PendingRole() {
 
         {/* Says what happens next, so the wait has a visible end. An empty state that only
             says "nothing here" leaves the user with no idea what they are waiting for. */}
-        <p className="text-secondary text-sm">
-          Once your role is approved you will be asked for your name, or your institution,
-          so it can be shown in place of your wallet address.
-        </p>
+        {user?.display_name && (
+          <p className="text-secondary text-sm">
+            Request sent as <strong>{user.display_name}</strong>. You can change this name
+            later from your Profile page once your role is approved.
+          </p>
+        )}
 
         <p className="text-secondary mono text-sm">{user?.wallet_address}</p>
 

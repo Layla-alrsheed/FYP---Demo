@@ -160,53 +160,57 @@ class ProfileSerializer(serializers.Serializer):
         DRF calls this after the individual fields have passed. `attrs` holds only the
         fields that were actually sent, so each one is read with .get() and a default.
         """
-        if self.role == User.Role.HOLDER:
-            first_name = attrs.get("first_name", "").strip()
-            last_name = attrs.get("last_name", "").strip()
-
-            # Two separate messages rather than one combined one: DRF returns errors keyed by
-            # field, and the dialog shows each message under the box it belongs to.
-            errors = {}
-            if not first_name:
-                errors["first_name"] = "Enter your first name."
-            if not last_name:
-                errors["last_name"] = "Enter your last name."
-            if errors:
-                raise serializers.ValidationError(errors)
-
-            attrs["first_name"] = first_name
-            attrs["last_name"] = last_name
-            # An organization has no meaning for a person, so any value sent for those
-            # fields is discarded rather than stored. A modified frontend cannot use this
-            # endpoint to make a Holder look like a ministry.
-            attrs["organization_name"] = ""
-            attrs["organization_type"] = ""
-
-        elif self.role in (User.Role.ISSUER, User.Role.VERIFIER):
-            organization_name = attrs.get("organization_name", "").strip()
-            organization_type = attrs.get("organization_type", "").strip()
-
-            errors = {}
-            if not organization_name:
-                errors["organization_name"] = "Enter the name of your institution."
-            if not organization_type:
-                errors["organization_type"] = "Choose Government or Company."
-            if errors:
-                raise serializers.ValidationError(errors)
-
-            attrs["organization_name"] = organization_name
-            attrs["organization_type"] = organization_type
-            attrs["first_name"] = ""
-            attrs["last_name"] = ""
-
-        else:
+        if self.role not in (User.Role.HOLDER, User.Role.ISSUER, User.Role.VERIFIER):
             # UNASSIGNED. There is nothing to fill in yet, because we do not know which
             # questions to ask — the administrator has not decided what this wallet is.
             raise serializers.ValidationError(
                 "A role must be assigned by an administrator before you can complete your profile."
             )
+        return validate_profile_for_role(attrs, self.role)
 
-        return attrs
+
+def validate_profile_for_role(attrs, role):
+    """Per-role name rules, shared by ProfileSerializer and RoleRequestSerializer."""
+    if role == User.Role.HOLDER:
+        first_name = attrs.get("first_name", "").strip()
+        last_name = attrs.get("last_name", "").strip()
+
+        # Two separate messages rather than one combined one: DRF returns errors keyed by
+        # field, and the form shows each message under the box it belongs to.
+        errors = {}
+        if not first_name:
+            errors["first_name"] = "Enter your first name."
+        if not last_name:
+            errors["last_name"] = "Enter your last name."
+        if errors:
+            raise serializers.ValidationError(errors)
+
+        attrs["first_name"] = first_name
+        attrs["last_name"] = last_name
+        # An organization has no meaning for a person, so any value sent for those
+        # fields is discarded rather than stored. A modified frontend cannot use this
+        # to make a Holder look like a ministry.
+        attrs["organization_name"] = ""
+        attrs["organization_type"] = ""
+
+    else:  # ISSUER or VERIFIER
+        organization_name = attrs.get("organization_name", "").strip()
+        organization_type = attrs.get("organization_type", "").strip()
+
+        errors = {}
+        if not organization_name:
+            errors["organization_name"] = "Enter the name of your institution."
+        if not organization_type:
+            errors["organization_type"] = "Choose Government or Company."
+        if errors:
+            raise serializers.ValidationError(errors)
+
+        attrs["organization_name"] = organization_name
+        attrs["organization_type"] = organization_type
+        attrs["first_name"] = ""
+        attrs["last_name"] = ""
+
+    return attrs
 
 
 class RoleRequestSerializer(serializers.Serializer):
@@ -231,3 +235,16 @@ class RoleRequestSerializer(serializers.Serializer):
             User.Role.VERIFIER,
         ]
     )
+
+    # Name is sent with the request so the admin can see it.
+    first_name = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    organization_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    organization_type = serializers.ChoiceField(
+        choices=User.OrganizationType.choices,
+        required=False,
+        allow_blank=True,
+    )
+
+    def validate(self, attrs):
+        return validate_profile_for_role(attrs, attrs["requested_role"])

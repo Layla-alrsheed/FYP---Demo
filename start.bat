@@ -11,11 +11,20 @@ REM     3. Django         (the backend API)         http://127.0.0.1:8000
 REM     4. Vite           (the React frontend)      http://localhost:5173
 REM     5. prepare_demo   (accounts + clean slate)
 REM
-REM  The order matters. Ganache's QUICKSTART creates a BRAND-NEW chain every
-REM  time, so the contract must be redeployed onto it; Django must start AFTER
-REM  the deployment because it reads CONTRACT_ADDRESS from backend/.env at
-REM  startup; and prepare_demo.py talks to both Django and the chain, so it
-REM  runs last.
+REM  The order matters. Ganache creates a BRAND-NEW chain only the FIRST time
+REM  it is started (its data now persists in ganache-data\), so the contract
+REM  only needs (re)deploying when that folder is missing or cleared; Django
+REM  must start AFTER the deployment because it reads CONTRACT_ADDRESS from
+REM  backend/.env at startup; and prepare_demo.py talks to both Django and the
+REM  chain, so it runs last.
+REM
+REM  WHY GANACHE RUNS AS A CLI PROCESS, NOT THE DESKTOP APP
+REM     The desktop app's QUICKSTART wipes the chain and redeploys a NEW
+REM     address every single time it starts, which kept breaking anything
+REM     that expected the contract or its data to still be there. The CLI
+REM     command below points at a fixed folder (ganache-data\, inside this
+REM     project, so it works on any teammate's machine) and reuses the same
+REM     chain and the same ten deterministic accounts every run.
 REM
 REM  WHY MIGRATIONS ARE APPLIED HERE
 REM     A new migration file is only a DESCRIPTION of a schema change. Until
@@ -70,6 +79,14 @@ if not exist "%ROOT%frontend\node_modules" (
     call npm install
     popd
 )
+where ganache >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo [FAIL] The "ganache" command was not found.
+    echo        Install it once with:
+    echo            npm install -g ganache
+    goto :fail
+)
 
 REM ------------------------------------------------------------- 1. Ganache
 echo.
@@ -80,12 +97,9 @@ if not errorlevel 1 (
     goto :ganache_ready
 )
 
-echo       launching the Ganache app...
-powershell -NoProfile -Command "Start-Process 'shell:AppsFolder\GanacheUI_rb4352f0jd4m2!GanacheUI'" >nul 2>&1
-echo.
-echo       ^>^> Click QUICKSTART in the Ganache window. ^<^<
-echo          (It takes roughly 25 seconds to start serving RPC.)
-echo.
+echo       launching Ganache CLI ^(persistent chain in ganache-data\^)...
+start "Ganache" /d "%ROOT%" cmd /k ganache --db "%ROOT%ganache-data" --wallet.mnemonic "test test test test test test test test test test test junk" --port 7545 --chain.chainId 1337
+
 set /a TRIES=0
 :waitganache
 call :isport 7545
@@ -94,7 +108,7 @@ set /a TRIES+=1
 if %TRIES% GEQ 90 (
     echo.
     echo [FAIL] Ganache never answered on 127.0.0.1:7545 after 3 minutes.
-    echo        Start it by hand ^(QUICKSTART^) and run this script again.
+    echo        Check the "Ganache" window for errors and run this script again.
     goto :fail
 )
 <nul set /p "=."
@@ -229,7 +243,7 @@ echo.
 echo   MetaMask must be on the Ganache network with the three
 echo   demo accounts imported - see docs\DEMO_RUNBOOK.md section 2.
 echo   Closing this window does NOT stop the servers; close the
-echo   "Django backend" and "React frontend" windows for that.
+echo   "Django backend", "React frontend" and "Ganache" windows for that.
 echo ============================================================
 echo.
 start "" http://localhost:5173
