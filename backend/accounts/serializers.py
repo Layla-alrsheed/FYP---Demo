@@ -169,6 +169,23 @@ class ProfileSerializer(serializers.Serializer):
         return validate_profile_for_role(attrs, self.role)
 
 
+def _letters_only_error(value, label):
+    """Return an error sentence if `value` holds anything but letters and single spaces.
+
+    WHY str.isalpha() AND NOT A REGEX LIKE \\w?
+        \\w also matches digits and underscores, so it cannot express "letters only".
+        isalpha() is True exactly for Unicode letters, which covers Arabic and Latin (and
+        every other script) without listing ranges by hand.
+
+    The frontend filters the same rule while typing, but that runs on the user's machine;
+    this is the check that actually holds.
+    """
+    words = value.split(" ")
+    if all(word.isalpha() for word in words):
+        return None
+    return f"{label} can contain letters only."
+
+
 def validate_profile_for_role(attrs, role):
     """Per-role name rules, shared by ProfileSerializer and RoleRequestSerializer."""
     if role == User.Role.HOLDER:
@@ -178,10 +195,18 @@ def validate_profile_for_role(attrs, role):
         # Two separate messages rather than one combined one: DRF returns errors keyed by
         # field, and the form shows each message under the box it belongs to.
         errors = {}
+        # Collapse runs of whitespace first, so "Sara   Ali" is stored as "Sara Ali".
+        first_name = " ".join(first_name.split())
+        last_name = " ".join(last_name.split())
+
         if not first_name:
             errors["first_name"] = "Enter your first name."
+        elif message := _letters_only_error(first_name, "First name"):
+            errors["first_name"] = message
         if not last_name:
             errors["last_name"] = "Enter your last name."
+        elif message := _letters_only_error(last_name, "Last name"):
+            errors["last_name"] = message
         if errors:
             raise serializers.ValidationError(errors)
 
@@ -198,8 +223,11 @@ def validate_profile_for_role(attrs, role):
         organization_type = attrs.get("organization_type", "").strip()
 
         errors = {}
+        organization_name = " ".join(organization_name.split())
         if not organization_name:
             errors["organization_name"] = "Enter the name of your institution."
+        elif message := _letters_only_error(organization_name, "Institution name"):
+            errors["organization_name"] = message
         if not organization_type:
             errors["organization_type"] = "Choose Government or Company."
         if errors:

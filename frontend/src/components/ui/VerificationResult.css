@@ -1,111 +1,73 @@
 /*
-  The verification result.
-
-  This is the one place in the application where a large type size is justified: the whole
-  purpose of the screen is to deliver a single unmistakable answer, and the verifier may be
-  reading it at a glance across a desk.
+  The verification result — the moment the whole system delivers its answer.
+  The symbol sits in a solid disc in the outcome's colour, so the result is readable
+  across a desk. Symbol + headline in words + explanation still carry the meaning
+  without colour.
 */
 
 .vresult {
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
 .vresult__banner {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-5);
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-6);
 }
 
 .vresult__symbol {
-  font-size: 32px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
 }
 
 .vresult__headline {
   font-size: var(--text-2xl);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  margin-bottom: var(--space-2);
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  margin-bottom: 6px;
 }
 
-.vresult__reason {
-  margin: 0;
-  font-size: var(--text-base);
-  color: var(--color-text-secondary);
-  max-width: 52ch;   /* keeps the explanation to a comfortable reading width */
-}
+.vresult__reason { margin: 0; font-size: var(--text-base); color: var(--color-text-secondary); max-width: 56ch; }
 
-/* The three tones. Each pairs its colour with the symbol and headline above, so the meaning
-   survives without colour. */
-.vresult--success {
-  border-color: #c3e3d1;
-}
-.vresult--success .vresult__banner {
-  background: var(--color-success-bg);
-}
-.vresult--success .vresult__symbol,
-.vresult--success .vresult__headline {
-  color: var(--color-success);
-}
+.vresult--success { border-color: #bfe0cd; }
+.vresult--success .vresult__banner { background: var(--color-success-bg); }
+.vresult--success .vresult__symbol { background: var(--color-success); }
+.vresult--success .vresult__headline { color: var(--color-success); }
 
-.vresult--error {
-  border-color: #f0c8c5;
-}
-.vresult--error .vresult__banner {
-  background: var(--color-error-bg);
-}
-.vresult--error .vresult__symbol,
-.vresult--error .vresult__headline {
-  color: var(--color-error);
-}
+.vresult--error { border-color: #efc4c1; }
+.vresult--error .vresult__banner { background: var(--color-error-bg); }
+.vresult--error .vresult__symbol { background: var(--color-error); }
+.vresult--error .vresult__headline { color: var(--color-error); }
 
-.vresult--warning {
-  border-color: #f0d9b6;
-}
-.vresult--warning .vresult__banner {
-  background: var(--color-warning-bg);
-}
-.vresult--warning .vresult__symbol,
-.vresult--warning .vresult__headline {
-  color: var(--color-warning);
-}
+.vresult--warning { border-color: #ecd3a8; }
+.vresult--warning .vresult__banner { background: var(--color-warning-bg); }
+.vresult--warning .vresult__symbol { background: var(--color-warning); }
+.vresult--warning .vresult__headline { color: var(--color-warning); }
 
-/* Access denied is deliberately neutral rather than red: the verifier has done nothing
-   wrong and nothing is broken. They simply need to ask the holder for permission. */
-.vresult--neutral .vresult__banner {
-  background: var(--color-background);
-}
-.vresult--neutral .vresult__symbol,
-.vresult--neutral .vresult__headline {
-  color: var(--color-text-secondary);
-}
+/* Access denied stays neutral: nothing is broken, the verifier just needs permission. */
+.vresult--neutral .vresult__banner { background: var(--color-surface-2); }
+.vresult--neutral .vresult__symbol { background: var(--color-text-secondary); }
+.vresult--neutral .vresult__headline { color: var(--color-text-secondary); }
 
-.vresult__details {
-  padding: var(--space-4) var(--space-5);
-  border-top: 1px solid var(--color-border);
-}
-
-.vresult__actions {
-  padding: var(--space-4) var(--space-5);
-  border-top: 1px solid var(--color-border);
-}
+.vresult__details { padding: var(--space-5) var(--space-6); border-top: 1px solid var(--color-border); }
+.vresult__actions { padding: var(--space-4) var(--space-6); border-top: 1px solid var(--color-border); background: var(--color-surface-2); }
 
 @media (max-width: 767px) {
-  .vresult__banner {
-    padding: var(--space-4);
-    gap: var(--space-3);
-  }
-
-  .vresult__headline {
-    font-size: var(--text-xl);
-  }
-
-  .vresult__symbol {
-    font-size: 24px;
-  }
+  .vresult__banner { padding: var(--space-4); gap: var(--space-3); }
+  .vresult__headline { font-size: var(--text-xl); }
+  .vresult__symbol { width: 48px; height: 48px; font-size: 22px; }
+  .vresult__details, .vresult__actions { padding: var(--space-4); }
 }

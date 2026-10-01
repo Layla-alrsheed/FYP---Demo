@@ -1,7 +1,7 @@
 import { BrowserProvider } from 'ethers'
 
 /**
- * Everything that talks to the user's wallet - MetaMask or Trust Wallet.
+ * Everything that talks to the user's wallet - MetaMask.
  *
  * WHY IS THIS IN ITS OWN FILE?
  *   MetaMask is an external system with its own quirks — it may not be installed, the user
@@ -24,14 +24,13 @@ import { BrowserProvider } from 'ethers'
 
 /**
  * ---------------------------------------------------------------------------------------
- * CHOOSING BETWEEN TWO WALLETS  (the EIP-6963 part)
+ * FINDING THE RIGHT WALLET  (the EIP-6963 part)
  * ---------------------------------------------------------------------------------------
  *
  * THE PROBLEM
- *   There is only one `window.ethereum`. If a user has BOTH MetaMask and Trust Wallet
- *   installed, both extensions try to claim it, and whichever loaded last wins. The page
- *   then has no way to reach the other one, and no way even to know it exists - so a
- *   "Connect with Trust Wallet" button would silently open MetaMask.
+ *   There is only one `window.ethereum`. If a user has MetaMask AND another wallet
+ *   extension installed, both try to claim it, and whichever loaded last wins. The page
+ *   could then end up talking to the wrong wallet without knowing it.
  *
  * THE FIX: EIP-6963, "Multi Injected Provider Discovery"
  *   Instead of fighting over one variable, every wallet ANNOUNCES itself with a browser
@@ -43,7 +42,7 @@ import { BrowserProvider } from 'ethers'
  *       page   --- eip6963:requestProvider  -->   every installed wallet
  *       wallet --- eip6963:announceProvider -->   page   { info: {uuid, name, rdns}, provider }
  *
- *   `rdns` is a stable reverse-DNS id ("io.metamask", "com.trustwallet.app"). We match on
+ *   `rdns` is a stable reverse-DNS id ("io.metamask"). We match on
  *   it rather than on the display name, because a name is marketing text that can change.
  *
  * WHY THE OLD `window.ethereum` PATH IS STILL HERE
@@ -52,19 +51,14 @@ import { BrowserProvider } from 'ethers'
  *   discovery first, injection as the fallback.
  */
 
-// The wallets this project offers a button for, in the order the login page shows them.
+// The wallets this project offers a button for. Only MetaMask is supported; the list form
+// is kept so another wallet can be added later by appending one entry.
 export const SUPPORTED_WALLETS = [
   {
     id: 'metamask',
     rdns: 'io.metamask',
     name: 'MetaMask',
     installUrl: 'https://metamask.io/download/',
-  },
-  {
-    id: 'trust',
-    rdns: 'com.trustwallet.app',
-    name: 'Trust Wallet',
-    installUrl: 'https://trustwallet.com/download',
   },
 ]
 
@@ -121,8 +115,8 @@ export async function discoverWallets() {
     const injectedMatches =
       !found &&
       injected &&
-      ((wallet.id === 'metamask' && injected.isMetaMask && !injected.isTrust) ||
-        (wallet.id === 'trust' && (injected.isTrust || injected.isTrustWallet)))
+      // Trust Wallet also sets isMetaMask, so it is excluded explicitly - it is unsupported.
+      wallet.id === 'metamask' && injected.isMetaMask && !injected.isTrust && !injected.isTrustWallet
 
     return {
       ...wallet,
@@ -236,7 +230,7 @@ export async function connectWallet(eip1193Provider) {
 
   if (!injected) {
     throw new WalletError(
-      'No wallet was found. Please install MetaMask or Trust Wallet to continue.',
+      'No wallet was found. Please install MetaMask to continue.',
     )
   }
 

@@ -1,15 +1,11 @@
-.hash {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
+.hash { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 .hash__value {
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: 12.5px;
   color: var(--color-text);
-  background: var(--color-background);
-  padding: 2px var(--space-2);
+  background: var(--color-surface-2);
+  padding: 3px 9px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   white-space: nowrap;
@@ -18,17 +14,15 @@
 .hash__copy {
   font-family: inherit;
   font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--color-primary);
-  background: none;
+  background: var(--color-primary-light);
   border: none;
-  padding: 2px var(--space-1);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  transition: background-color var(--transition);
 }
+.hash__copy:hover { background: #dbe3f6; }
 
-.hash__copy:hover {
-  text-decoration: underline;
-}
-
-.hash--empty {
-  color: var(--color-text-muted);
-}
+.hash--empty { color: var(--color-text-muted); }

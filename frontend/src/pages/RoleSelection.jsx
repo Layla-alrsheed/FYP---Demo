@@ -3,6 +3,7 @@ import Button from '../components/ui/Button'
 import { Input, Select } from '../components/ui/Field'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../api/client'
+import { lettersOnly, validateName } from '../lib/validation'
 
 const ORGANIZATION_TYPES = [
   { value: '', label: 'Select...' },
@@ -46,10 +47,13 @@ export default function RoleSelection() {
   function validate() {
     const found = {}
     if (isHolder) {
-      if (!firstName.trim()) found.first_name = 'Enter your first name.'
-      if (!lastName.trim()) found.last_name = 'Enter your last name.'
+      const first = validateName(firstName, 'Enter your first name.', 'First name')
+      const last = validateName(lastName, 'Enter your last name.', 'Last name')
+      if (first) found.first_name = first
+      if (last) found.last_name = last
     } else {
-      if (!organizationName.trim()) found.organization_name = 'Enter the name of your institution.'
+      const org = validateName(organizationName, 'Enter the name of your institution.', 'Institution name')
+      if (org) found.organization_name = org
       if (!organizationType) found.organization_type = 'Choose Government or Company.'
     }
     return found
@@ -132,7 +136,9 @@ export default function RoleSelection() {
                 <Input
                   label="First name"
                   value={firstName}
-                  onChange={(event) => setFirstName(event.target.value)}
+                  onChange={(event) => setFirstName(lettersOnly(event.target.value))}
+                  hint="Letters only."
+                  autoComplete="given-name"
                   error={fieldErrors.first_name}
                   maxLength={50}
                   disabled={submitting}
@@ -140,7 +146,9 @@ export default function RoleSelection() {
                 <Input
                   label="Last name"
                   value={lastName}
-                  onChange={(event) => setLastName(event.target.value)}
+                  onChange={(event) => setLastName(lettersOnly(event.target.value))}
+                  hint="Letters only."
+                  autoComplete="family-name"
                   error={fieldErrors.last_name}
                   maxLength={50}
                   disabled={submitting}
@@ -150,9 +158,9 @@ export default function RoleSelection() {
               <>
                 <Input
                   label="Institution name"
-                  hint="For example: Ministry of Health, or Acme Bank."
+                  hint="Letters only. For example: Ministry of Health, or Acme Bank."
                   value={organizationName}
-                  onChange={(event) => setOrganizationName(event.target.value)}
+                  onChange={(event) => setOrganizationName(lettersOnly(event.target.value))}
                   error={fieldErrors.organization_name}
                   maxLength={100}
                   disabled={submitting}

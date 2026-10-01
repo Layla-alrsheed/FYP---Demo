@@ -9,11 +9,12 @@
   position: fixed;
   inset: 0;
   z-index: 100;
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
-  background: rgba(26, 29, 33, 0.5);
+  background: rgba(13, 27, 51, 0.55);
   /* Scrolls the dialog rather than the page behind it on a short screen. */
   overflow-y: auto;
 }
@@ -22,7 +23,7 @@
   width: 100%;
   max-width: 420px;
   background: var(--color-surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
 

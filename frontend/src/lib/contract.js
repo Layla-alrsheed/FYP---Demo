@@ -9,7 +9,7 @@ import { getProvider, WalletError } from './wallet'
  * WHY DOES THE BROWSER TALK TO THE CONTRACT AT ALL, WHEN DJANGO ALREADY CAN?
  *   Because Django can only READ. Writing to the blockchain means signing a transaction with
  *   a private key, and the only place that key exists is inside the user's wallet extension
- *   (MetaMask or Trust Wallet), on their own machine. Django never has it — and must not, or the identity would no longer belong to
+ *   (MetaMask), on their own machine. Django never has it — and must not, or the identity would no longer belong to
  *   the user.
  *
  *   So the division of work is:
@@ -71,14 +71,14 @@ export function resetContractCache() {
 export async function getContract(token) {
   const address = await getContractAddress(token)
 
-  // getProvider() returns the wallet the user actually chose on the login page - MetaMask
-  // or Trust Wallet - not merely whichever extension happened to claim window.ethereum.
+  // getProvider() returns the wallet the user actually chose on the login page - MetaMask -
+  // not merely whichever extension happened to claim window.ethereum.
   // That matters: the transaction must be signed by the SAME address that signed the login,
   // because the contract checks msg.sender against the holder or issuer it has on record.
   const injected = getProvider()
 
   if (!injected) {
-    throw new WalletError('No wallet was found. Please connect MetaMask or Trust Wallet.')
+    throw new WalletError('No wallet was found. Please connect MetaMask.')
   }
 
   const provider = new BrowserProvider(injected)

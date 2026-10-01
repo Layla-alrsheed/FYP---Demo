@@ -180,3 +180,64 @@ class ProfileEndpointTests(TestCase):
         self.assertEqual(user.display_name, "Sara Ahmed")
         # PUT replaces the profile; it never creates a second user or a second profile row.
         self.assertEqual(User.objects.count(), 1)
+
+
+class LettersOnlyNameTests(TestCase):
+    """Names and institution names may contain letters and spaces, nothing else.
+
+    The React form filters the same characters while typing, but that is only a convenience:
+    these tests prove the SERVER refuses a value sent by a modified frontend.
+    """
+
+    def _client_for(self, role):
+        user = User.objects.create_user(wallet_address="0x" + "b2" * 20, role=role)
+        token = RefreshToken.for_user(user).access_token
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return client
+
+    def test_holder_name_with_digits_is_rejected(self):
+        client = self._client_for(User.Role.HOLDER)
+        response = client.put(PROFILE_URL, {"first_name": "Sara2", "last_name": "Ahmed"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("first_name", response.data["errors"])
+
+    def test_holder_name_with_symbols_is_rejected(self):
+        client = self._client_for(User.Role.HOLDER)
+        for bad in ["Sara!", "O'Neil", "Ali-Reza", "<script>", "Sara_Ali", "Sara.", "\U0001F600"]:
+            response = client.put(PROFILE_URL, {"first_name": "Sara", "last_name": bad}, format="json")
+            self.assertEqual(response.status_code, 400, bad)
+            self.assertIn("last_name", response.data["errors"], bad)
+
+    def test_arabic_and_latin_letters_are_accepted(self):
+        client = self._client_for(User.Role.HOLDER)
+        response = client.put(PROFILE_URL, {"first_name": "\u0645\u062d\u0645\u062f", "last_name": "Al Harbi"}, format="json")
+        self.assertEqual(response.status_code, 200)
+
+    def test_extra_spaces_are_collapsed(self):
+        client = self._client_for(User.Role.HOLDER)
+        response = client.put(PROFILE_URL, {"first_name": "  Sara   Ali ", "last_name": "Ahmed"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["first_name"], "Sara Ali")
+
+    def test_institution_name_with_digits_or_symbols_is_rejected(self):
+        client = self._client_for(User.Role.ISSUER)
+        for bad in ["Bank 1", "Acme & Sons", "Acme.com"]:
+            response = client.put(
+                PROFILE_URL, {"organization_name": bad, "organization_type": "COMPANY"}, format="json"
+            )
+            self.assertEqual(response.status_code, 400, bad)
+            self.assertIn("organization_name", response.data["errors"], bad)
+
+    def test_role_request_rejects_non_letter_names(self):
+        user = User.objects.create_user(wallet_address="0x" + "c3" * 20)
+        token = RefreshToken.for_user(user).access_token
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        response = client.post(
+            "/api/auth/request-role/",
+            {"requested_role": "HOLDER", "first_name": "Sara", "last_name": "Ahmed123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("last_name", response.data["errors"])

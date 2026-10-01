@@ -1,6 +1,6 @@
 .tx {
-  padding: var(--space-4);
-  background: var(--color-background);
+  padding: var(--space-5);
+  background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
