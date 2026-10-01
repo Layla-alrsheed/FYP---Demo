@@ -1,52 +1,67 @@
 /*
   THE APPLICATION SHELL
 
-  Desktop:
     ┌──────────────────────────────────────┐
-    │ topbar                        wallet │
+    │ topbar (ink)                  wallet │
     ├──────────┬───────────────────────────┤
-    │ sidebar  │  content                  │
+    │ sidebar  │  content (paper)          │
+    │ (ink)    │                           │
     └──────────┴───────────────────────────┘
 
-  Mobile (<768px): the sidebar slides in over the content instead of taking a column.
-  The brief is explicit that mobile must NOT just be a squeezed desktop layout.
+  The dark frame wraps the light content, so the eye goes to the work area. On mobile the
+  sidebar slides over the content instead of taking a column.
 */
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-}
+.layout { display: flex; flex-direction: column; min-height: 100%; }
 
-/* ---- Top bar -------------------------------------------------------------  */
+/* ---- Top bar ---- */
 .topbar {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   height: var(--topbar-height);
-  padding: 0 var(--space-4);
-  background: var(--color-primary);
+  padding: 0 var(--space-6);
   color: #fff;
-  /* Stays visible while the page scrolls, so the wallet state is always in view. */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   position: sticky;
   top: 0;
   z-index: 20;
+  /* Same faint ledger grid as the login screen, so the dark frame reads as one surface. */
+  background-color: var(--color-ink);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
 
 .topbar__brand {
-  font-size: var(--text-base);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
   font-weight: 600;
-  /* The top bar has a fixed height, so the brand must never wrap onto a second line —
-     it would push the wallet state out of the bar. On a narrow screen it truncates with
-     an ellipsis instead. */
+  letter-spacing: 0.005em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
 
+/* The brand mark: the system's logo. */
+.topbar__brand::before {
+  content: "";
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  background-image: url("/logo-solid.png");
+  border-radius: 50%;   /* the source image has a square canvas around the circle */
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
 .topbar__menu-button {
-  display: none;             /* desktop: no menu button, the sidebar is already there */
+  display: none;
   font-size: 18px;
   line-height: 1;
   color: #fff;
@@ -54,176 +69,182 @@
   border: none;
   padding: var(--space-2);
   cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 
 .topbar__wallet {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-left: auto;         /* pushes the whole group to the right edge */
+  margin-left: auto;
 }
 
+/* The role, as a gold-outlined tag. */
 .topbar__role {
-  font-size: var(--text-xs);
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px var(--space-2);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-radius: var(--radius-sm);
+  letter-spacing: 0.06em;
+  padding: 4px 12px;
+  color: var(--color-seal);
+  border: 1px solid rgba(193, 154, 75, 0.55);
+  border-radius: 999px;
 }
 
-/* The account's name, beside the address. A long institution name is truncated with an
-   ellipsis rather than being allowed to push the address off the bar — the address is the
-   thing the user must always be able to see. The full name is in the title attribute. */
 .topbar__name {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
+  color: rgba(255, 255, 255, 0.85);
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* The address as a "connected" pill: the green dot says the wallet is live. */
 .topbar__address {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+.topbar__address::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3ddc97;
 }
 
 .topbar__disconnect {
   font-family: inherit;
-  font-size: var(--text-sm);
-  color: #fff;
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
   background: none;
-  border: none;
-  padding: var(--space-1) var(--space-2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-sm);
+  padding: 6px 14px;
   cursor: pointer;
-  text-decoration: underline;
+  transition: background-color var(--transition), border-color var(--transition);
 }
 
-/* ---- Body ----------------------------------------------------------------  */
-.layout__body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
+.topbar__disconnect:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
-/* ---- Sidebar -------------------------------------------------------------  */
+/* ---- Body ---- */
+.layout__body { display: flex; flex: 1; min-height: 0; }
+
+/* ---- Sidebar ---- */
 .sidebar {
   width: var(--sidebar-width);
-  flex-shrink: 0;            /* never let the nav get squeezed by wide content */
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-border);
-  padding: var(--space-4) 0;
+  flex-shrink: 0;
+  padding: var(--space-4) var(--space-3);
+  background-color: var(--color-ink);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
 
 .sidebar__list {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .sidebar__link {
+  position: relative;
   display: block;
-  padding: var(--space-2) var(--space-4);
+  padding: 9px var(--space-4);
   font-size: var(--text-base);
-  color: var(--color-text-secondary);
-  /* A transparent border that becomes coloured when active, so the text never shifts
-     sideways by 2px when you navigate. */
-  border-left: 2px solid transparent;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.66);
+  border-radius: var(--radius-sm);
   transition: background-color var(--transition), color var(--transition);
 }
 
 .sidebar__link:hover {
-  background: var(--color-background);
-  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
   text-decoration: none;
 }
 
-/* The current page: a coloured bar, a tinted background AND darker, bolder text —
-   three cues, so it is not identified by colour alone. */
-.sidebar__link--active {
-  color: var(--color-primary);
+/* Current page: lighter fill, white text AND a gold bar — three cues, not colour alone. */
+.sidebar__link--active,
+.sidebar__link--active:hover {
+  color: #fff;
   font-weight: 600;
-  background: var(--color-primary-light);
-  border-left-color: var(--color-primary);
+  background: rgba(255, 255, 255, 0.1);
 }
 
-/* ---- Content -------------------------------------------------------------  */
+.sidebar__link--active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-seal);
+}
+
+/* ---- Content ---- */
 .layout__content {
   flex: 1;
-  min-width: 0;              /* lets a wide table shrink instead of stretching the page */
-  padding: var(--space-5);
+  min-width: 0;
+  padding: var(--space-6) var(--space-6) var(--space-7);
+  background: var(--color-background);
+  /* Rounded top-left corner where the light page meets the dark frame. */
+  border-top-left-radius: var(--radius-lg);
 }
 
-.layout__content-inner {
-  max-width: var(--content-max-width);
-  /* Capping the width keeps lines readable on a very wide monitor. */
-}
+.layout__content-inner { max-width: var(--content-max-width); }
 
-.layout__scrim {
-  display: none;
-}
+.layout__scrim { display: none; }
 
-/* ---- Tablet --------------------------------------------------------------  */
 @media (max-width: 1024px) {
-  .layout__content {
-    padding: var(--space-4);
-  }
+  .layout__content { padding: var(--space-5) var(--space-4); }
 }
 
-/* ---- Mobile --------------------------------------------------------------  */
+/* ---- Mobile ---- */
 @media (max-width: 767px) {
-  .topbar__menu-button {
-    display: block;
-  }
+  .topbar { padding: 0 var(--space-3); }
+  .topbar__menu-button { display: block; }
+  .topbar__role, .topbar__name { display: none; }
+  .topbar__brand { font-size: var(--text-sm); }
+  .topbar__wallet { gap: var(--space-2); }
 
-  /* The role chip is the first thing to go — the address matters more. The name goes with
-     it: the Profile page still shows it, and at this width the address must win. */
-  .topbar__role,
-  .topbar__name {
-    display: none;
-  }
-
-  /* At this width there is not room for the full product name alongside the wallet
-     address, and the address is what the user actually needs to check. */
-  .topbar__brand {
-    font-size: var(--text-sm);
-  }
-
-  .topbar__wallet {
-    gap: var(--space-2);
-  }
-
-  /* The sidebar leaves the layout flow and slides in from the left over the content. */
   .sidebar {
     position: fixed;
     top: var(--topbar-height);
     bottom: 0;
     left: 0;
     z-index: 30;
+    width: 264px;
     transform: translateX(-100%);
-    transition: transform var(--transition);
+    transition: transform 200ms ease;
     box-shadow: var(--shadow-md);
   }
-
-  .sidebar--open {
-    transform: translateX(0);
-  }
+  .sidebar--open { transform: translateX(0); }
 
   .layout__scrim {
     display: block;
     position: fixed;
     inset: var(--topbar-height) 0 0 0;
-    background: rgba(26, 29, 33, 0.35);
+    background: rgba(13, 27, 51, 0.5);
     z-index: 25;
   }
 
-  /* Bigger tap targets in the menu. */
-  .sidebar__link {
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .layout__content {
-    padding: var(--space-4) var(--space-3);
-  }
+  .sidebar__link { padding: var(--space-3) var(--space-4); }
+  .layout__content { padding: var(--space-4) var(--space-3); border-top-left-radius: 0; }
 }

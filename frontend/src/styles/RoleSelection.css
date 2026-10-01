@@ -11,12 +11,13 @@
 }
 
 .role-selection__card {
-  max-width: 560px;
+  max-width: 580px;
   width: 100%;
   padding: var(--space-6);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
 
 .role-selection__options {
@@ -26,66 +27,82 @@
   margin: var(--space-5) 0;
 }
 
-/* A card per role, so each one can explain itself in a sentence before it is chosen. */
+/* Each role is a radio-style card: a ring on the left fills in when it is chosen. */
 .role-selection__option {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-1);
+  gap: 4px;
   width: 100%;
-  padding: var(--space-4);
-  background: var(--color-background);
-  border: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-4) var(--space-4) 52px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color var(--transition), background-color var(--transition),
+    box-shadow var(--transition);
   font: inherit;
   color: inherit;
 }
 
-.role-selection__option:hover:not(:disabled) {
-  border-color: var(--color-primary);
+.role-selection__option::before {
+  content: "";
+  position: absolute;
+  left: var(--space-4);
+  top: 19px;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface);
+  transition: border-color var(--transition), box-shadow var(--transition);
 }
+
+.role-selection__option:hover:not(:disabled) { border-color: var(--color-primary); }
 
 .role-selection__option--selected {
   border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-background));
+  background: var(--color-primary-light);
+  box-shadow: var(--ring);
 }
 
-.role-selection__option:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.role-selection__option--selected::before {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 4px var(--color-surface), inset 0 0 0 10px var(--color-primary);
 }
 
-.role-selection__option-title {
-  font-weight: 600;
-  font-size: 1rem;
-}
+.role-selection__option:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.role-selection__option-description {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-}
+.role-selection__option-title { font-weight: 600; font-size: var(--text-lg); }
+.role-selection__option-description { font-size: var(--text-sm); color: var(--color-text-secondary); line-height: 1.5; }
 
 .role-selection__details {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
+  padding: var(--space-4);
   text-align: left;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .role-selection__error {
-  color: var(--color-danger, #c0392b);
-  font-size: 0.875rem;
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   margin-bottom: var(--space-3);
 }
 
-.role-selection__actions {
-  display: flex;
-  gap: var(--space-3);
-  justify-content: center;
-  margin-top: var(--space-4);
+.role-selection__actions { display: flex; gap: var(--space-3); justify-content: center; margin-top: var(--space-4); }
+
+@media (max-width: 480px) {
+  .role-selection__card { padding: var(--space-4); }
+  .role-selection__actions { flex-direction: column-reverse; }
+  .role-selection__actions .btn { width: 100%; }
 }

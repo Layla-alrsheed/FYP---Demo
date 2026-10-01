@@ -1,46 +1,61 @@
+/*
+  LOGIN — the first screen anyone sees.
+  A dark ink field with a faint engineered grid (a nod to a ledger) and one white panel.
+  The gold seal above the title is the same mark used in the top bar.
+*/
 .login {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-4);
+  gap: var(--space-5);
   min-height: 100%;
-  padding: var(--space-5) var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  background-color: var(--color-ink);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
 
 .login__panel {
   width: 100%;
-  max-width: 380px;
-  padding: var(--space-6);
+  max-width: 420px;
+  padding: var(--space-7) var(--space-6) var(--space-6);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   text-align: center;
 }
 
-.login__title {
-  font-size: var(--text-xl);
-  margin-bottom: var(--space-2);
+.login__title { font-size: var(--text-xl); margin-bottom: var(--space-2); }
+
+.login__title::before {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto var(--space-4);
+  background-image: url("/logo-transparent.png");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
 }
 
 .login__subtitle {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--color-text-secondary);
   margin-bottom: var(--space-5);
 }
 
-/* ---- The wallet chooser -------------------------------------------------------------
-   Two options, stacked. A plain list rather than a grid: on a 375px phone side-by-side
-   buttons would squeeze the labels, and there are only ever two of them. */
-
+/* ---- Wallet chooser ---- */
 .login__wallets {
   list-style: none;
   margin: 0 0 var(--space-3);
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 10px;
 }
 
 .wallet-button {
@@ -48,95 +63,56 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-3);
+  padding: 14px var(--space-4);
   font-family: inherit;
   font-size: var(--text-base);
   color: var(--color-text);
   text-align: left;
   text-decoration: none;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
+  transition: border-color var(--transition), box-shadow var(--transition),
+    background-color var(--transition);
 }
 
 .wallet-button:hover:not(:disabled) {
   border-color: var(--color-primary);
-  background: var(--color-background);
+  background: var(--color-primary-light);
+  box-shadow: var(--ring);
+  text-decoration: none;
 }
 
-/* A visible focus ring is required for keyboard users — never remove the outline without
-   putting something equally clear in its place. */
-.wallet-button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
+.wallet-button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.wallet-button:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.wallet-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
+.wallet-button__logo { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
+.wallet-button__label { flex: 1; font-weight: 600; }
+.wallet-button__status { font-size: var(--text-sm); color: var(--color-text-secondary); }
 
-/* A fixed box so the two logos line up even though the source SVGs have different aspect
-   ratios (the fox is wide, the shield is tall). */
-.wallet-button__logo {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
+.wallet-button--missing { background: var(--color-surface-2); border-style: dashed; }
+.wallet-button--missing .wallet-button__label { color: var(--color-text-secondary); font-weight: 500; }
+.wallet-button--missing .wallet-button__logo { opacity: 0.45; filter: grayscale(1); }
 
-.wallet-button__label {
-  flex: 1;
-  font-weight: 500;
-}
+.login__note { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.login__missing { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); text-align: left; }
 
-.wallet-button__status {
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-
-/* The wallet is not installed: this is a link to the download page, so it is styled as
-   secondary rather than as a primary action. */
-.wallet-button--missing .wallet-button__label {
-  color: var(--color-text-secondary);
-  font-weight: 400;
-}
-
-.wallet-button--missing .wallet-button__logo {
-  /* Dimmed so the two installed/not-installed states differ by more than the text. */
-  opacity: 0.45;
-}
-
-.login__note {
-  margin-top: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-
-/* Shown when neither wallet is installed. */
-.login__missing {
-  margin-top: var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-  text-align: left;
-}
-
-/* Login failures: a wallet the user cancelled, a signature that did not verify. */
 .login__error {
   margin-top: var(--space-4);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   font-size: var(--text-sm);
   color: var(--color-error);
   background: var(--color-error-bg);
-  border: 1px solid #f0c8c5;
+  border: 1px solid #efc4c1;
   border-radius: var(--radius-md);
   text-align: left;
 }
 
+/* On the dark field the note must be light. */
 .login__security {
   font-size: var(--text-sm);
-  color: var(--color-text-secondary);
+  color: rgba(255, 255, 255, 0.62);
   text-align: center;
-  max-width: 380px;
+  max-width: 420px;
 }

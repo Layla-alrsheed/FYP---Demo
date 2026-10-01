@@ -78,7 +78,7 @@ export function AuthProvider({ children }) {
   /**
    * Signs out. Note this clears OUR session only — it does not and cannot disconnect the
    * wallet itself, because a website has no authority over it. The user disconnects the
-   * site from within MetaMask or Trust Wallet if they want to.
+   * site from within MetaMask if they want to.
    */
   function disconnect() {
     setSession({ user: null, token: null, refresh: null })

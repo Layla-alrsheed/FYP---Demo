@@ -11,7 +11,6 @@ import {
   WalletError,
 } from '../lib/wallet'
 import metamaskLogo from '../assets/metamask.svg'
-import trustWalletLogo from '../assets/trustwallet.svg'
 import './Login.css'
 
 /**
@@ -20,7 +19,7 @@ import './Login.css'
  * THE FULL FLOW THIS COMPONENT DRIVES
  *
  *     Component
- *         ↓  user clicks one of the two wallet buttons
+ *         ↓  user clicks the wallet button
  *     connectWallet(provider)    wallet popup → returns the address
  *         ↓
  *     GET /api/auth/nonce/       Django stores a one-time nonce, returns the message
@@ -62,7 +61,6 @@ const STEP_MESSAGES = {
 // The logo for each wallet id, so the markup below stays a simple loop.
 const WALLET_LOGOS = {
   metamask: metamaskLogo,
-  trust: trustWalletLogo,
 }
 
 export default function Login() {
@@ -115,7 +113,7 @@ export default function Login() {
     try {
       // --- 1. Which wallet is the user? ---
       // The wallet's OWN provider is passed in, so this opens the extension whose button
-      // was clicked, even when two wallets are installed side by side.
+      // was clicked, even when several wallet extensions are installed side by side.
       setStep('connecting')
       const walletAddress = await connectWallet(wallet.provider)
 
@@ -159,7 +157,7 @@ export default function Login() {
     }
   }
 
-  // True when neither extension is installed. The advice then has to be "install one",
+  // True when no supported wallet is installed. The advice then has to be "install MetaMask",
   // not "try again" — the user cannot fix this by clicking harder.
   const noneDetected = !discovering && wallets.every((wallet) => !wallet.detected)
 
@@ -239,7 +237,7 @@ export default function Login() {
             {noneDetected && (
               <p className="login__missing">
                 No wallet was found in this browser. This application uses a wallet instead
-                of a password, so one of the two above is required to sign in.
+                of a password, so MetaMask is required to sign in.
               </p>
             )}
           </>

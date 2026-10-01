@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import Button from '../ui/Button'
 import { Input, Select } from '../ui/Field'
+import { lettersOnly, validateName } from '../../lib/validation'
 import { useAuth } from '../../context/AuthContext'
 import './ProfileDialog.css'
 
@@ -101,12 +102,13 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
     const found = {}
 
     if (isHolder) {
-      if (!firstName.trim()) found.first_name = 'Enter your first name.'
-      if (!lastName.trim()) found.last_name = 'Enter your last name.'
+      const first = validateName(firstName, 'Enter your first name.', 'First name')
+      const last = validateName(lastName, 'Enter your last name.', 'Last name')
+      if (first) found.first_name = first
+      if (last) found.last_name = last
     } else {
-      if (!organizationName.trim()) {
-        found.organization_name = 'Enter the name of your institution.'
-      }
+      const org = validateName(organizationName, 'Enter the name of your institution.', 'Institution name')
+      if (org) found.organization_name = org
       if (!organizationType) {
         found.organization_type = 'Choose Government or Company.'
       }
@@ -198,7 +200,8 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
               <Input
                 label="First name"
                 value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
+                onChange={(event) => setFirstName(lettersOnly(event.target.value))}
+                hint="Letters only."
                 error={errors.first_name}
                 maxLength={50}
                 autoFocus
@@ -206,7 +209,8 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
               <Input
                 label="Last name"
                 value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
+                onChange={(event) => setLastName(lettersOnly(event.target.value))}
+                hint="Letters only."
                 error={errors.last_name}
                 maxLength={50}
               />
@@ -215,9 +219,9 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
             <>
               <Input
                 label="Institution name"
-                hint="For example: Ministry of Health, or Acme Bank."
+                hint="Letters only. For example: Ministry of Health, or Acme Bank."
                 value={organizationName}
-                onChange={(event) => setOrganizationName(event.target.value)}
+                onChange={(event) => setOrganizationName(lettersOnly(event.target.value))}
                 error={errors.organization_name}
                 maxLength={100}
                 autoFocus

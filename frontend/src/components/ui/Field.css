@@ -1,66 +1,61 @@
-.field {
-  margin-bottom: var(--space-4);
-}
+.field { margin-bottom: var(--space-4); }
 
 .field__control {
   display: block;
   width: 100%;
-  padding: var(--space-2) var(--space-3);
-  min-height: 36px;
-
+  padding: 9px var(--space-3);
+  min-height: 42px;
   font-family: inherit;
   font-size: var(--text-base);
   color: var(--color-text);
-
   background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  transition: border-color var(--transition);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition), box-shadow var(--transition);
 }
 
+.field__control:hover:not(:disabled) { border-color: var(--color-text-muted); }
+
+/* A soft halo plus a stronger border: the focused field is unmistakable. */
 .field__control:focus {
   border-color: var(--color-primary);
-  /* The outline comes from the global :focus-visible rule; this just reinforces it. */
+  box-shadow: var(--ring);
+  outline: none;
 }
 
-.field__control::placeholder {
-  color: var(--color-text-muted);
-}
+.field__control:disabled { background: var(--color-surface-2); color: var(--color-text-muted); }
+.field__control::placeholder { color: var(--color-text-muted); }
 
-/* An invalid field gets a red border AND a written message below it — never colour alone. */
-.field__control--error {
-  border-color: var(--color-error);
-}
+.field__control--error { border-color: var(--color-error); }
+.field__control--error:focus { box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.16); }
 
-.field__hint {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-
-.field__error {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
-  color: var(--color-error);
-}
+.field__hint { margin: 6px 0 0; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.field__error { margin: 6px 0 0; font-size: var(--text-sm); font-weight: 500; color: var(--color-error); }
 
 .field__file {
   display: block;
   width: 100%;
-  padding: var(--space-3);
+  padding: var(--space-4);
   font-size: var(--text-sm);
-  background: var(--color-background);
-  border: 1px dashed var(--color-border-strong);
+  background: var(--color-surface-2);
+  border: 1.5px dashed var(--color-border-strong);
   border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+.field__file:hover { border-color: var(--color-primary); background: var(--color-primary-light); }
+.field__file::file-selector-button {
+  margin-right: var(--space-3);
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
 
-/* Wallet addresses and hashes are typed and read as monospace, so they line up
-   and ambiguous characters stay distinguishable. */
-.field__control.mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
+.field__control.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 
-@media (max-width: 767px) {
-  .field__control { min-height: 44px; }
-}
+@media (max-width: 767px) { .field__control { min-height: 46px; } }
