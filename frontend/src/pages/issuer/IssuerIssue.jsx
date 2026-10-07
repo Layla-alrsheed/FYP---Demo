@@ -47,7 +47,6 @@ import { signMessage, WalletError } from '../../lib/wallet'
 
 const CREDENTIAL_TYPES = [
   { value: '', label: 'Select a credential type' },
-  { value: 'Student ID', label: 'Student ID' },
   { value: 'Enrollment Certificate', label: 'Enrollment Certificate' },
   { value: 'Degree Certificate', label: 'Degree Certificate' },
 ]

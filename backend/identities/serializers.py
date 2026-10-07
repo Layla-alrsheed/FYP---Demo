@@ -19,7 +19,7 @@ TX_HASH_PATTERN = re.compile(r"^(0x)?[a-fA-F0-9]{64}$")
 
 # The document types offered in the UI. A fixed list keeps the demo predictable and stops
 # typos creating near-duplicate categories.
-DOCUMENT_TYPES = ["National ID", "Passport", "Driving Licence", "Student ID"]
+DOCUMENT_TYPES = ["National ID", "Passport", "Driving Licence"]
 
 
 class PrepareRegistrationSerializer(serializers.Serializer):

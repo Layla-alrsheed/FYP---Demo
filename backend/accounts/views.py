@@ -243,14 +243,14 @@ def request_role_view(request):
     # conversation with the administrator, not an API call.
     if user.role != User.Role.UNASSIGNED:
         return Response(
-            {"message": "لديك دور بالفعل. لا يمكنك تقديم طلب جديد."},
+            {"message": "You already have a role. You cannot submit a new request."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     # -- a request is already waiting -----------------------------------------------------
     if user.has_pending_role_request():
         return Response(
-            {"message": "لديك طلب قيد المراجعة. يرجى الانتظار."},
+            {"message": "You already have a pending request. Please wait for review."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -259,7 +259,7 @@ def request_role_view(request):
     if not serializer.is_valid():
         return Response(
             {
-                "message": "اختر دوراً صحيحاً (Holder, Issuer, Verifier).",
+                "message": "Choose a valid role (Holder, Issuer, Verifier).",
                 "errors": serializer.errors,
             },
             status=status.HTTP_400_BAD_REQUEST,
@@ -290,6 +290,6 @@ def request_role_view(request):
 
     return Response({
         "status": "pending",
-        "message": "تم إرسال طلبك. سيتم مراجعته من قبل المشرف.",
+        "message": "Your request has been submitted. It will be reviewed by an administrator.",
         "requested_role": user.requested_role,
     })

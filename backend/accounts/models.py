@@ -76,7 +76,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         UNASSIGNED = "UNASSIGNED", "Unassigned"
 
     class RoleRequestStatus(models.TextChoices):
-        """حالة طلب الدور الذي اختاره المستخدم.
+        """The stage of a role request the user has made.
 
         WHY A SEPARATE FIELD?
             Before this field existed, an administrator assigned a role directly, and there
@@ -84,10 +84,10 @@ class User(AbstractBaseUser, PermissionsMixin):
             the administrator approves or rejects it — so we need to know which stage the
             request has reached.
 
-        NONE     = لا يوجد طلب
-        PENDING  = الطلب قيد المراجعة
-        APPROVED = تمت الموافقة
-        REJECTED = تم الرفض
+        NONE     = no request has been made
+        PENDING  = the request is awaiting review
+        APPROVED = the request was approved
+        REJECTED = the request was rejected
         """
         NONE = "NONE", "No request"
         PENDING = "PENDING", "Pending review"
@@ -114,7 +114,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         max_length=16,
         choices=Role.choices,
         default=Role.UNASSIGNED,
-        help_text="الدور الذي اختاره المستخدم، بانتظار موافقة المشرف.",
+        help_text="The role the user has requested, awaiting administrator approval.",
     )
 
     # Where the request has got to. The frontend reads this to decide whether to show the
@@ -123,7 +123,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         max_length=16,
         choices=RoleRequestStatus.choices,
         default=RoleRequestStatus.NONE,
-        help_text="حالة طلب الدور: لا يوجد، قيد المراجعة، تمت الموافقة، مرفوض.",
+        help_text="The status of the role request: none, pending, approved, or rejected.",
     )
 
     class OrganizationType(models.TextChoices):
@@ -249,7 +249,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     # -----------------------------------------------------------------------------------
 
     def has_pending_role_request(self):
-        """هل المستخدم عنده طلب قيد المراجعة؟
+        """Does the user have a role request awaiting review?
 
         The endpoint uses this to refuse a second request, so a user cannot spam the admin
         with role requests while the first one is still being reviewed.
@@ -257,21 +257,21 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.role_request_status == self.RoleRequestStatus.PENDING
 
     def approve_role_request(self):
-        """ينقل requested_role إلى role ويعلّم الطلب كموافَق عليه.
+        """Move requested_role into role and mark the request as approved.
 
         Called from the Django admin action. The two writes happen together so the row can
         never end up claiming APPROVED while `role` is still UNASSIGNED — a state the
         frontend would render as "you have no role" despite the approval.
         """
         if self.requested_role == self.Role.UNASSIGNED:
-            raise ValueError("لا يوجد طلب دور للموافقة عليه.")
+            raise ValueError("There is no role request to approve.")
 
         self.role = self.requested_role
         self.role_request_status = self.RoleRequestStatus.APPROVED
         self.save(update_fields=["role", "role_request_status", "display_name"])
 
     def reject_role_request(self):
-        """يرفض الطلب بدون تغيير role.
+        """Reject the request without changing the current role.
 
         `requested_role` is cleared so a fresh request starts from a clean slate, and the
         status is set to REJECTED so the frontend can show the rejection notice rather than

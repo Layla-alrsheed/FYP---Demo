@@ -45,7 +45,7 @@ const DOCUMENT_TYPES = [
   { value: 'National ID', label: 'National ID' },
   { value: 'Passport', label: 'Passport' },
   { value: 'Driving Licence', label: 'Driving Licence' },
-  { value: 'Student ID', label: 'Student ID' },
+  
 ]
 
 export default function HolderIdentity() {

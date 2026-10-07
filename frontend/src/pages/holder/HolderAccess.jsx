@@ -67,6 +67,9 @@ export default function HolderAccess() {
 
   const [grants, setGrants] = useState([])
   const [verifiers, setVerifiers] = useState([])
+  // The holder's credential count, so we can warn them if they have none. Granting access
+  // when there is nothing to verify would confuse the verifier — the warning heads that off.
+  const [credentialCount, setCredentialCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
 
@@ -87,14 +90,16 @@ export default function HolderAccess() {
     setLoadError(null)
 
     try {
-      // Both requests are independent, so they run at the same time rather than one after
-      // the other — the page appears in roughly half the time.
-      const [accessData, verifierData] = await Promise.all([
+      // Three independent requests, so they run at the same time rather than one after
+      // the other — the page appears in roughly a third of the time.
+      const [accessData, verifierData, credentialData] = await Promise.all([
         api.get('/credentials/access/', token),
         api.get('/credentials/verifiers/', token),
+        api.get('/credentials/', token),
       ])
       setGrants(accessData.grants)
       setVerifiers(verifierData.verifiers)
+      setCredentialCount(credentialData.credentials.length)
     } catch (error) {
       setLoadError(error.message || 'Unable to load your access permissions.')
     } finally {
@@ -217,6 +222,34 @@ export default function HolderAccess() {
           )
         }
       />
+
+      {/* Warn the holder if they have no credentials yet. Granting access when there is
+          nothing to verify would confuse the verifier — this heads that off before the
+          holder spends a MetaMask transaction on a permission that cannot be used. */}
+      {!loading && !loadError && credentialCount === 0 && (
+        <div style={{ marginBottom: 'var(--space-4)' }}>
+          <Card>
+            <div
+              style={{
+                padding: 'var(--space-3)',
+                backgroundColor: 'var(--color-warning-bg, #fff8e1)',
+                borderLeft: '4px solid var(--color-warning, #f59e0b)',
+                borderRadius: '4px',
+              }}
+              role="status"
+            >
+              <strong style={{ display: 'block', marginBottom: 'var(--space-2)' }}>
+                ⚠ You have no credentials yet
+              </strong>
+              <p className="text-sm" style={{ margin: 0 }}>
+                You can still grant access to verify your identity, but the verifier will not
+                be able to verify a credential. Ask an authorized issuer to issue you a
+                credential first.
+              </p>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {txStatus && (
         <div style={{ marginBottom: 'var(--space-4)' }}>

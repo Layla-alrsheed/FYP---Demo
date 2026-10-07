@@ -13,6 +13,10 @@ WALLET_PATTERN = re.compile(r"^0x[a-fA-F0-9]{40}$")
 # An Ethereum signature is 65 bytes -> "0x" plus 130 hex characters.
 SIGNATURE_PATTERN = re.compile(r"^(0x)?[a-fA-F0-9]{130}$")
 
+# The credential types the system accepts. A fixed list keeps the demo predictable and
+# stops the frontend from inventing categories the verification flow cannot render.
+CREDENTIAL_TYPES = ["Enrollment Certificate", "Degree Certificate"]
+
 
 class HolderSummarySerializer(serializers.Serializer):
     """A registered holder, for the issuer's selection list."""
@@ -39,6 +43,10 @@ class PrepareCredentialSerializer(serializers.Serializer):
         value = value.strip()
         if not value:
             raise serializers.ValidationError("A credential type is required.")
+        if value not in CREDENTIAL_TYPES:
+            raise serializers.ValidationError(
+                f"Invalid credential type. Choose one of: {', '.join(CREDENTIAL_TYPES)}"
+            )
         return value
 
     def validate_credential_data(self, value):
