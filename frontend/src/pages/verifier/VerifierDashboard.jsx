@@ -13,9 +13,9 @@ import { formatDateTime } from '../../lib/format'
  * VerifierDashboard — the verifier's overview.
  *
  * THE DESIGN PRIORITY
- *   A verifier has exactly one job: check whether an identity is genuine. The UI brief says
- *   not to make them navigate through unnecessary pages, so "Verify Identity" is the primary
- *   action at the top and one click away.
+ *   A verifier has exactly one job: check whether a credential is genuine. The UI brief says
+ *   not to make them navigate through unnecessary pages, so "Verify Credentials" is the
+ *   primary action at the top and one click away.
  *
  * DATA
  *   GET /api/verification/history/  counts and recent results
@@ -88,8 +88,8 @@ export default function VerifierDashboard() {
     <>
       <PageHeader
         title="Verifier Dashboard"
-        description="Verify the identity of holders who have granted you access."
-        action={<Link to="/verifier/verify" className="btn btn--primary">Verify Identity</Link>}
+        description="Verify the credentials of holders who have granted you access."
+        action={<Link to="/verifier/verify" className="btn btn--primary">Verify Credentials</Link>}
       />
 
       <div className="stat-grid">

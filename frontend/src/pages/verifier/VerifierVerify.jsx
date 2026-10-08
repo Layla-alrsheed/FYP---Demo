@@ -96,7 +96,7 @@ export default function VerifierVerify() {
   if (loading) {
     return (
       <>
-        <PageHeader title="Verify Identity" />
+        <PageHeader title="Verify Credentials" />
         <Card><LoadingState message="Loading..." /></Card>
       </>
     )
@@ -105,8 +105,8 @@ export default function VerifierVerify() {
   return (
     <>
       <PageHeader
-        title="Verify Identity"
-        description="Verify the identity and credential of a holder who has granted you access."
+        title="Verify Credentials"
+        description="Verify the credentials of a holder who has granted you access."
       />
 
       {result ? (
@@ -142,7 +142,7 @@ export default function VerifierVerify() {
                 disabled={!holderAddress}
                 loading={verifying}
               >
-                {verifying ? 'Verifying...' : 'Verify Identity'}
+                {verifying ? 'Verifying...' : 'Verify Credential'}
               </Button>
 
               {/* The brief asks that every slow operation says what it is doing. Verification

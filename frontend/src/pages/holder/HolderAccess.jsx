@@ -14,7 +14,7 @@ import { formatDate } from '../../lib/format'
 import { WalletError } from '../../lib/wallet'
 
 /**
- * HolderAccess — who can currently verify this Holder's identity.
+ * HolderAccess — who can currently verify this Holder's credentials.
  *
  * Two workflows live on this page: granting access (Flow C) and revoking it (Flow E).
  *
@@ -213,7 +213,7 @@ export default function HolderAccess() {
     <>
       <PageHeader
         title="Access"
-        description="Verifiers you have authorized to verify your identity."
+        description="Verifiers you have authorized to verify your credentials."
         action={
           !txStatus && (
             <Button variant="primary" onClick={() => setShowForm(true)}>
@@ -242,9 +242,8 @@ export default function HolderAccess() {
                 ⚠ You have no credentials yet
               </strong>
               <p className="text-sm" style={{ margin: 0 }}>
-                You can still grant access to verify your identity, but the verifier will not
-                be able to verify a credential. Ask an authorized issuer to issue you a
-                credential first.
+                You can still grant access to a verifier, but they will not be able to
+                verify a credential.
               </p>
             </div>
           </Card>
@@ -289,7 +288,7 @@ export default function HolderAccess() {
         ) : grants.length === 0 ? (
           <EmptyState
             title="No verifiers authorized"
-            description="You have not granted access to anyone. Nobody can verify your identity until you do."
+            description="You have not granted access to anyone. Nobody can verify your credentials until you do."
           />
         ) : (
           <div className="table-wrap">
@@ -404,7 +403,7 @@ export default function HolderAccess() {
       >
         <p>
           <strong>{revoking?.verifier_name || revoking?.verifier_short}</strong> will no longer
-          be able to verify your identity.
+          be able to verify your credentials.
         </p>
         <p>
           This takes effect immediately. You can grant access again later if you want to.
@@ -447,7 +446,7 @@ export default function HolderAccess() {
         </DataRow>
 
         <p style={{ marginTop: 'var(--space-4)' }}>
-          You are giving this verifier permission to verify your identity for{' '}
+          You are giving this verifier permission to verify your credentials for{' '}
           {DURATIONS.find((d) => d.value === durationDays)?.label}. Access ends automatically
           when it expires, and you can revoke it sooner at any time.
         </p>

@@ -69,7 +69,7 @@ export default function Activity() {
     <>
       <PageHeader
         title="Activity"
-        description="A record of the actions associated with your account, including anyone who has verified your identity."
+        description="A record of the actions associated with your account, including anyone who has verified your credentials."
       />
 
       <Card>

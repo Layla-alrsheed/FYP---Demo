@@ -43,7 +43,7 @@ const NAV_BY_ROLE = {
   ],
   VERIFIER: [
     { to: '/verifier', label: 'Dashboard', end: true },
-    { to: '/verifier/verify', label: 'Verify Identity' },
+    { to: '/verifier/verify', label: 'Verify Credentials' },
     { to: '/verifier/history', label: 'Verification History' },
     { to: '/verifier/activity', label: 'Activity' },
     { to: '/profile', label: 'Profile' },
