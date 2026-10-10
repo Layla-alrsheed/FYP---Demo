@@ -83,7 +83,7 @@ def verify(verifier, holder_address, credential_id=None):
         return _record(
             verifier, holder, None,
             Result.ACCESS_DENIED,
-            "You do not currently have permission to verify this identity.",
+            "You do not currently have permission to verify this credential.",
         )
 
     # ---- 1. ACCESS: asked first, so a verifier without permission learns nothing ---------
@@ -101,7 +101,7 @@ def verify(verifier, holder_address, credential_id=None):
         return _record(
             verifier, holder, None,
             Result.ACCESS_DENIED,
-            "You do not currently have permission to verify this identity. "
+            "You do not currently have permission to verify this credential. "
             "The holder must grant you access first.",
         )
 
@@ -215,7 +215,7 @@ def verify(verifier, holder_address, credential_id=None):
     return _record(
         verifier, holder, credential,
         Result.VERIFIED,
-        "The identity and credential passed all verification checks.",
+        "The credential passed all verification checks.",
         details={
             "credential_hash": credential.credential_hash,
             "issuer_address": on_chain["issuer"],

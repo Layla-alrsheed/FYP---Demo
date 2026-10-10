@@ -27,12 +27,12 @@ const RESULTS = {
   VERIFIED: {
     tone: 'success',
     symbol: '✓',
-    headline: 'IDENTITY VERIFIED',
+    headline: 'CREDENTIAL VERIFIED',
   },
   NOT_VERIFIED: {
     tone: 'error',
     symbol: '✕',
-    headline: 'IDENTITY NOT VERIFIED',
+    headline: 'CREDENTIAL NOT VERIFIED',
   },
   ACCESS_DENIED: {
     tone: 'neutral',
@@ -108,7 +108,7 @@ export default function VerificationResult({ result, onVerifyAnother }) {
       {onVerifyAnother && (
         <div className="vresult__actions">
           <button type="button" className="btn btn--secondary" onClick={onVerifyAnother}>
-            Verify another identity
+            Verify another credential
           </button>
         </div>
       )}
