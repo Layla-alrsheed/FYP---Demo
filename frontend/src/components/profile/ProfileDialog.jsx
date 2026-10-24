@@ -20,16 +20,17 @@ import './ProfileDialog.css'
  *   Because the three roles are different KINDS of thing:
  *
  *       Holder     a person       first name + last name
- *       Issuer     an institution institution name + Government or Company
+ *       Issuer     an institution institution name + University
  *       Verifier   an institution institution name + Government or Company
  *
  *   Asking a ministry for its "last name" would be nonsense, so the form is built from the
  *   role rather than showing every field and hoping the user picks the right ones.
  *
- * WHY IS "GOVERNMENT OR COMPANY" A DROPDOWN AND NOT A TEXT BOX?
- *   Because it is a fixed choice with exactly two answers, and free text would give us
- *   "Gov", "gov.", "Government of..." — three spellings of one thing, which no screen could
- *   then label consistently. The same two values exist as a TextChoices on the Django model.
+ * WHY IS THE INSTITUTION TYPE A DROPDOWN AND NOT A TEXT BOX?
+ *   Because it is a fixed choice, and free text would give us "Gov", "gov.",
+ *   "Government of..." — three spellings of one thing, which no screen could then label
+ *   consistently. The same values exist as a TextChoices on the Django model, and the
+ *   per-role lists are enforced again in accounts/serializers.py.
  *
  * TWO MODES
  *   mode="setup"  the first-time dialog. It has NO cancel and NO Escape: closing it would
@@ -46,13 +47,25 @@ import './ProfileDialog.css'
  *   the server: the frontend is convenience, the backend is security.
  */
 
-const ORGANIZATION_TYPES = [
-  // The empty option is first and selected by default so the user must make a real choice.
-  // Pre-selecting "Government" would silently record an answer nobody gave.
-  { value: '', label: 'Select...' },
-  { value: 'GOVERNMENT', label: 'Government' },
-  { value: 'COMPANY', label: 'Company' },
-]
+// The empty option is first and selected by default so the user must make a real choice.
+// Pre-selecting a type would silently record an answer nobody gave.
+// An Issuer is always a university; a Verifier is a government body or a company.
+const ORGANIZATION_TYPES = {
+  ISSUER: [
+    { value: '', label: 'Select...' },
+    { value: 'UNIVERSITY', label: 'University' },
+  ],
+  VERIFIER: [
+    { value: '', label: 'Select...' },
+    { value: 'GOVERNMENT', label: 'Government' },
+    { value: 'COMPANY', label: 'Company' },
+  ],
+}
+
+const ORGANIZATION_HINTS = {
+  ISSUER: 'Letters only. For example: King Abdulaziz University.',
+  VERIFIER: 'Letters only. For example: Ministry of Health, or Acme Bank.',
+}
 
 export default function ProfileDialog({ mode = 'setup', onClose }) {
   const { user, token, updateUser } = useAuth()
@@ -65,7 +78,12 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
   const [firstName, setFirstName] = useState(user?.first_name || '')
   const [lastName, setLastName] = useState(user?.last_name || '')
   const [organizationName, setOrganizationName] = useState(user?.organization_name || '')
-  const [organizationType, setOrganizationType] = useState(user?.organization_type || '')
+  // A stored type that is no longer valid for this role (e.g. an issuer saved as
+  // "Government" before issuers became universities only) starts empty, so it must be re-picked.
+  const typeOptions = ORGANIZATION_TYPES[user?.role] || ORGANIZATION_TYPES.VERIFIER
+  const [organizationType, setOrganizationType] = useState(
+    typeOptions.some((option) => option.value === user?.organization_type) ? user.organization_type : ''
+  )
 
   const [saving, setSaving] = useState(false)
   // Field-level messages, keyed by field name, exactly as Django returns them.
@@ -110,7 +128,7 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
       const org = validateName(organizationName, 'Enter the name of your institution.', 'Institution name')
       if (org) found.organization_name = org
       if (!organizationType) {
-        found.organization_type = 'Choose Government or Company.'
+        found.organization_type = user?.role === 'ISSUER' ? 'Choose University.' : 'Choose Government or Company.'
       }
     }
 
@@ -219,7 +237,7 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
             <>
               <Input
                 label="Institution name"
-                hint="Letters only. For example: Ministry of Health, or Acme Bank."
+                hint={ORGANIZATION_HINTS[user?.role] || ORGANIZATION_HINTS.VERIFIER}
                 value={organizationName}
                 onChange={(event) => setOrganizationName(lettersOnly(event.target.value))}
                 error={errors.organization_name}
@@ -228,7 +246,7 @@ export default function ProfileDialog({ mode = 'setup', onClose }) {
               />
               <Select
                 label="Institution type"
-                options={ORGANIZATION_TYPES}
+                options={typeOptions}
                 value={organizationType}
                 onChange={(event) => setOrganizationType(event.target.value)}
                 error={errors.organization_type}

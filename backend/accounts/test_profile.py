@@ -109,18 +109,42 @@ class ProfileEndpointTests(TestCase):
 
         response = client.put(
             PROFILE_URL,
-            {"organization_name": "Ministry of Health", "organization_type": "GOVERNMENT"},
+            {"organization_name": "King Abdulaziz University", "organization_type": "UNIVERSITY"},
             format="json",
         )
 
         self.assertEqual(response.status_code, 200)
 
         user.refresh_from_db()
-        self.assertEqual(user.organization_name, "Ministry of Health")
-        self.assertEqual(user.organization_type, User.OrganizationType.GOVERNMENT)
-        self.assertEqual(user.display_name, "Ministry of Health")
+        self.assertEqual(user.organization_name, "King Abdulaziz University")
+        self.assertEqual(user.organization_type, User.OrganizationType.UNIVERSITY)
+        self.assertEqual(user.display_name, "King Abdulaziz University")
         # The readable label the UI shows next to the name.
-        self.assertEqual(user.organization_type_label, "Government")
+        self.assertEqual(user.organization_type_label, "University")
+
+    def test_an_issuer_must_be_a_university(self):
+        """Government and Company are verifier types; a modified frontend cannot send them."""
+        _, client = self._sign_in(User.Role.ISSUER)
+
+        for bad_type in ["GOVERNMENT", "COMPANY"]:
+            response = client.put(
+                PROFILE_URL,
+                {"organization_name": "Ministry of Health", "organization_type": bad_type},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 400, bad_type)
+            self.assertIn("organization_type", response.json()["errors"], bad_type)
+
+    def test_a_verifier_cannot_be_a_university(self):
+        _, client = self._sign_in(User.Role.VERIFIER)
+
+        response = client.put(
+            PROFILE_URL,
+            {"organization_name": "Acme Bank", "organization_type": "UNIVERSITY"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
 
     def test_verifier_must_choose_a_type(self):
         _, client = self._sign_in(User.Role.VERIFIER)
@@ -224,7 +248,7 @@ class LettersOnlyNameTests(TestCase):
         client = self._client_for(User.Role.ISSUER)
         for bad in ["Bank 1", "Acme & Sons", "Acme.com"]:
             response = client.put(
-                PROFILE_URL, {"organization_name": bad, "organization_type": "COMPANY"}, format="json"
+                PROFILE_URL, {"organization_name": bad, "organization_type": "UNIVERSITY"}, format="json"
             )
             self.assertEqual(response.status_code, 400, bad)
             self.assertIn("organization_name", response.data["errors"], bad)

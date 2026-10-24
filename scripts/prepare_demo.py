@@ -52,7 +52,7 @@ DEMO_ACCOUNTS = [
         "name": "University of Example",
         "profile": {
             "organization_name": "University of Example",
-            "organization_type": "GOVERNMENT",
+            "organization_type": "UNIVERSITY",
         },
         "key": "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
     },

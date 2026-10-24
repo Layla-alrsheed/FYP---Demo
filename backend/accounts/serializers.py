@@ -186,6 +186,15 @@ def _letters_only_error(value, label):
     return f"{label} can contain letters only."
 
 
+# Which institution types each organization role may choose. An Issuer is always a
+# university; a Verifier is a government body or a company. Checked here, not only in the
+# React dropdown, so a modified frontend cannot register a "Company" issuer.
+ORGANIZATION_TYPES_FOR_ROLE = {
+    User.Role.ISSUER: [User.OrganizationType.UNIVERSITY],
+    User.Role.VERIFIER: [User.OrganizationType.GOVERNMENT, User.OrganizationType.COMPANY],
+}
+
+
 def validate_profile_for_role(attrs, role):
     """Per-role name rules, shared by ProfileSerializer and RoleRequestSerializer."""
     if role == User.Role.HOLDER:
@@ -228,8 +237,10 @@ def validate_profile_for_role(attrs, role):
             errors["organization_name"] = "Enter the name of your institution."
         elif message := _letters_only_error(organization_name, "Institution name"):
             errors["organization_name"] = message
-        if not organization_type:
-            errors["organization_type"] = "Choose Government or Company."
+        allowed_types = ORGANIZATION_TYPES_FOR_ROLE[role]
+        if organization_type not in allowed_types:
+            labels = " or ".join(choice.label for choice in allowed_types)
+            errors["organization_type"] = f"Choose {labels}."
         if errors:
             raise serializers.ValidationError(errors)
 

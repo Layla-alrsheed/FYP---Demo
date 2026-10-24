@@ -5,11 +5,24 @@ import { useAuth } from '../context/AuthContext'
 import { api } from '../api/client'
 import { lettersOnly, validateName } from '../lib/validation'
 
-const ORGANIZATION_TYPES = [
-  { value: '', label: 'Select...' },
-  { value: 'GOVERNMENT', label: 'Government' },
-  { value: 'COMPANY', label: 'Company' },
-]
+// An Issuer is always a university; a Verifier is a government body or a company.
+// The same rule is enforced in Django (ORGANIZATION_TYPES_FOR_ROLE in accounts/serializers.py).
+const ORGANIZATION_TYPES = {
+  ISSUER: [
+    { value: '', label: 'Select...' },
+    { value: 'UNIVERSITY', label: 'University' },
+  ],
+  VERIFIER: [
+    { value: '', label: 'Select...' },
+    { value: 'GOVERNMENT', label: 'Government' },
+    { value: 'COMPANY', label: 'Company' },
+  ],
+}
+
+const ORGANIZATION_HINTS = {
+  ISSUER: 'Letters only. For example: King Abdulaziz University.',
+  VERIFIER: 'Letters only. For example: Ministry of Health, or Acme Bank.',
+}
 
 export default function RoleSelection() {
   const { user, token, refreshUser, disconnect } = useAuth()
@@ -54,7 +67,9 @@ export default function RoleSelection() {
     } else {
       const org = validateName(organizationName, 'Enter the name of your institution.', 'Institution name')
       if (org) found.organization_name = org
-      if (!organizationType) found.organization_type = 'Choose Government or Company.'
+      if (!organizationType) {
+        found.organization_type = selected === 'ISSUER' ? 'Choose University.' : 'Choose Government or Company.'
+      }
     }
     return found
   }
@@ -96,6 +111,9 @@ export default function RoleSelection() {
 
   function chooseRole(value) {
     setSelected(value)
+    // Issuer and Verifier have different type lists, so a choice made for one is not valid
+    // for the other.
+    setOrganizationType('')
     setFieldErrors({})
     setError(null)
   }
@@ -158,7 +176,7 @@ export default function RoleSelection() {
               <>
                 <Input
                   label="Institution name"
-                  hint="Letters only. For example: Ministry of Health, or Acme Bank."
+                  hint={ORGANIZATION_HINTS[selected]}
                   value={organizationName}
                   onChange={(event) => setOrganizationName(lettersOnly(event.target.value))}
                   error={fieldErrors.organization_name}
@@ -167,7 +185,7 @@ export default function RoleSelection() {
                 />
                 <Select
                   label="Institution type"
-                  options={ORGANIZATION_TYPES}
+                  options={ORGANIZATION_TYPES[selected]}
                   value={organizationType}
                   onChange={(event) => setOrganizationType(event.target.value)}
                   error={fieldErrors.organization_type}

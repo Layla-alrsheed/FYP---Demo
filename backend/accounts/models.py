@@ -127,16 +127,18 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
 
     class OrganizationType(models.TextChoices):
-        """Whether an Issuer or Verifier is a public body or a private company.
+        """What kind of institution an Issuer or Verifier is.
 
-        The thesis distinguishes the two because they carry different weight: a passport
-        issued by a government ministry is not the same kind of claim as a staff badge
-        issued by a company. Storing it as a fixed choice rather than free text means the
-        UI can label it consistently and nobody can type "Gov." one day and "gov" the next.
+        Issuers are universities only (they issue academic credentials). Verifiers are a
+        government body or a private company. Which values each role may pick is enforced
+        in accounts/serializers.py (ORGANIZATION_TYPES_FOR_ROLE). Storing it as a fixed
+        choice rather than free text means the UI can label it consistently and nobody can
+        type "Gov." one day and "gov" the next.
         """
 
         GOVERNMENT = "GOVERNMENT", "Government"
         COMPANY = "COMPANY", "Company"
+        UNIVERSITY = "UNIVERSITY", "University"
 
     # ---- Profile ------------------------------------------------------------------------
     #
@@ -225,7 +227,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def organization_type_label(self):
-        """'Government', 'Company' or '' — the readable form of organization_type."""
+        """'Government', 'Company', 'University' or '' — the readable form of organization_type."""
         return self.get_organization_type_display() if self.organization_type else ""
 
     def save(self, *args, **kwargs):
