@@ -14,9 +14,39 @@ smart contracts, IPFS off-chain storage, and SHA-256 integrity checking.
 | --- | --- | --- |
 | Python | 3.13 | On Windows it is on PATH as `py`, not `python` |
 | Node.js | 20+ | Node 26 is installed on the development machine |
-| Ganache | latest | The local Ethereum network (needed from Phase 4) |
-| MetaMask | latest | Browser extension (needed from Phase 3) |
-| Pinata account | free tier | For IPFS storage (needed from Phase 6) |
+| Ganache CLI | latest | The local Ethereum network. Install once with `npm install -g ganache` |
+| MetaMask | latest | Browser extension — the only supported wallet |
+| Pinata account | free tier | For IPFS storage |
+
+---
+
+## Quick start
+
+After the one-time setup below (virtual environment, `backend/.env`, Ganache CLI), the whole
+system starts with one command from the project root:
+
+```powershell
+.\start.bat
+```
+
+It starts everything in the only order that works:
+
+1. **Ganache CLI** on `http://127.0.0.1:7545` (chain id 1337)
+2. **Smart contract** — deployed only if it is not already on the chain
+3. **Database migrations** — applied automatically, so a fresh `git pull` never breaks on a
+   missing column
+4. **Django** on `http://127.0.0.1:8000`
+5. **React (Vite)** on `http://localhost:5173`
+6. **`scripts/prepare_demo.py`** — creates the demo accounts and checks the system is ready
+
+To force a brand-new contract deployment:
+
+```powershell
+.\start.bat /fresh
+```
+
+Closing the launcher window does **not** stop the servers — close the "Ganache",
+"Django backend" and "React frontend" windows for that.
 
 ---
 
@@ -58,14 +88,21 @@ Opens at http://localhost:5173.
 
 ### 3. Blockchain
 
-Open the **Ganache** app and click **QUICKSTART**. It runs on `http://127.0.0.1:7545`
-(chain id 1337). To launch it from a terminal:
+Ganache runs as a **command-line process**, not the desktop app. `start.bat` launches it
+for you with:
 
 ```bash
-powershell -c "Start-Process 'shell:AppsFolder\GanacheUI_rb4352f0jd4m2!GanacheUI'"
+ganache --db ganache-data --wallet.mnemonic "test test test test test test test test test test test junk" --port 7545 --chain.chainId 1337
 ```
 
-Then compile, test and deploy the contract:
+- `--db ganache-data` keeps the chain in the `ganache-data/` folder inside the project, so
+  deployed contracts and on-chain data **survive restarts**.
+- The fixed mnemonic gives the same ten accounts every run, on every teammate's machine.
+
+To start from an empty chain, close the Ganache window, delete `ganache-data/`, then run
+`start.bat` again — it notices the contract is missing and redeploys it.
+
+To compile, test and deploy the contract by hand (Ganache must be running):
 
 ```bash
 backend/venv/Scripts/python.exe blockchain/compile.py
@@ -80,10 +117,7 @@ backend/venv/Scripts/python.exe blockchain/deploy.py
 ```
 
 `deploy.py` writes `CONTRACT_ADDRESS` into `backend/.env` for you. Restart Django afterwards
-so it picks up the new address.
-
-> **Ganache's Quickstart creates a fresh chain every time it starts**, which wipes every
-> deployed contract. If the app suddenly cannot find the contract, re-run `deploy.py`.
+so it picks up the new address — Django reads it only once, at startup.
 
 There is no Hardhat or Truffle in this project — `solc` is called directly from Python, and
 `compile.py` downloads the compiler on first use.
@@ -126,16 +160,27 @@ written automatically by `deploy.py`.
 
 ---
 
-## Assigning a role
+## Roles: request and approval
 
-A wallet that signs in for the first time has the role `UNASSIGNED` and sees a "pending
-approval" screen. To give it a role:
+Users sign in with **MetaMask** (wallet signature, then a JWT). A wallet that signs in for the
+first time has no role yet:
 
-1. Open http://127.0.0.1:8000/admin/
-2. Go to **Users**
-3. Set the wallet's **Role** to Holder, Issuer or Verifier and save
+1. **The user requests a role.** The Role Selection page asks which role they want and who
+   they are:
 
-An Issuer additionally needs authorizing **on the smart contract**:
+   | Requested role | Details asked for | Organization type |
+   | --- | --- | --- |
+   | Holder | First and last name | — |
+   | Issuer | Organization name | **University** only |
+   | Verifier | Organization name | **Government** or **Company** |
+
+   The organization-type rule is enforced in both the React form and the Django serializer.
+2. **The request waits for review.** The user sees a "pending approval" screen.
+3. **The admin decides.** In http://127.0.0.1:8000/admin/ → **Users**, select the account(s)
+   and run the **Approve** or **Reject** requests action. Approval copies the requested role
+   into the account's role; rejection clears the request so the user can submit a new one.
+
+An approved Issuer additionally needs authorizing **on the smart contract**:
 
 ```bash
 cd backend && venv/Scripts/python.exe manage.py authorize_issuer 0xTheIssuerWallet
@@ -179,24 +224,9 @@ backend/venv/Scripts/python.exe blockchain/tests/test_identity_management.py
 backend/     Django + DRF API, SQLite, blockchain and IPFS services
 frontend/    React + Vite, plain CSS with design tokens
 blockchain/  IdentityManagement.sol, plus compile/deploy/test scripts (Python + solc)
-docs/        Architecture, API, contract and testing documentation
-             docs/source/ holds the three original FYP documents
 ```
 
 ---
-
-## Documentation
-
-| File | Contents |
-| --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | How the components fit together and why |
-| [docs/API.md](docs/API.md) | Every endpoint, with the reasoning behind each check |
-| [docs/SMART_CONTRACT.md](docs/SMART_CONTRACT.md) | The contract, its rules and its tests |
-| [docs/TESTING.md](docs/TESTING.md) | Test coverage, the security checklist, known limitations |
-| [docs/REQUIREMENTS_CHECK.md](docs/REQUIREMENTS_CHECK.md) | The build checked against the thesis |
-| **[docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md)** | **Setup, the demonstration sequence, troubleshooting** |
-| [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) | Phase-by-phase status and test results |
-| [CLAUDE.md](CLAUDE.md) | The project's rules and confirmed design decisions |
 
 ## Before a demonstration
 
@@ -208,16 +238,15 @@ backend/venv/Scripts/python.exe scripts/prepare_demo.py
 backend/venv/Scripts/python.exe scripts/acceptance_test.py --reset
 ```
 
-The first leaves the system ready to present; the second proves all five workflows work. See
-[docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md) for the full procedure.
+The first leaves the system ready to present (`start.bat` already runs it as its last step);
+the second proves all five workflows work.
 
----
+To wipe the local database records (identities, credentials, grants, verification logs)
+while keeping the accounts, add `--reset-local`:
 
-## Security notes for the report
+```bash
+backend/venv/Scripts/python.exe scripts/prepare_demo.py --reset-local
+```
 
-- The application never asks for, receives, or stores a private key or seed phrase.
-  MetaMask holds the key and returns only signatures.
-- No personal data is written to the blockchain — only SHA-256 hashes and IPFS references.
-- Login nonces are single-use, which prevents a captured signature from being replayed.
-- **Known limitation:** documents on IPFS are not encrypted, so anyone holding a CID can
-  read the document. This is a deliberate scope decision for the prototype.
+If it reports that the demo holder is already registered on-chain, close the Django window,
+run `start.bat /fresh` to deploy a new contract, then run the command above again.
